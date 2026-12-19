@@ -175,7 +175,12 @@ for (const width of [1440, 1024]) {
       expect((await navigation.boundingBox())!.width).toBeGreaterThanOrEqual(
         144,
       );
-      expect(sourceTop).toBeLessThanOrEqual(136);
+      // 0.1.18 起基线与目标独占一行，单独约束比较栏与阅读工具的高度。
+      const comparisonBar = (await panel
+        .locator(".comparison-toolbar")
+        .boundingBox())!;
+      expect(comparisonBar.height).toBe(36);
+      expect(sourceTop - comparisonBar.height).toBeLessThanOrEqual(136);
       expect(reader.height).toBeGreaterThanOrEqual(height * 0.55);
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
