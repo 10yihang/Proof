@@ -2,9 +2,32 @@
   --motion-feedback: 120ms;
   --motion-popup: 180ms;
   --motion-exit: 100ms;
+  --motion-spring: 380ms;
+  --ease-spring: cubic-bezier(0.22, 1.38, 0.35, 1);
   --motion-fast: var(--motion-feedback);
   --motion-panel: 220ms;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* 先靠近目标，再衰减回弹。旧版 WebView 使用上面的单次回弹曲线。 */
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --ease-spring: linear(
+      0,
+      0.06 4%,
+      0.21 9%,
+      0.52 17%,
+      0.78 25%,
+      0.96 33%,
+      1.045 41%,
+      1.063 47%,
+      1.049 54%,
+      1.01 66%,
+      0.993 76%,
+      0.995 86%,
+      1
+    );
+  }
 }
 
 /* Press feedback begins on pointer-down. Reading rows and drag handles stay still. */
@@ -18,7 +41,7 @@
   .theme-options button
 ) {
   transition:
-    scale var(--motion-feedback) var(--ease-out),
+    scale 280ms var(--ease-spring),
     background-color var(--motion-feedback) ease,
     border-color var(--motion-feedback) ease,
     color var(--motion-feedback) ease;
@@ -33,7 +56,10 @@
     .observer-status,
     .theme-options button
   ):active:not(:disabled):not([data-disabled]):not(.group-drag-handle) {
-  scale: 0.97;
+  scale: 0.94;
+  transition-duration:
+    85ms, var(--motion-feedback), var(--motion-feedback), var(--motion-feedback);
+  transition-timing-function: ease-out, ease, ease, ease;
 }
 .proof-action:active:not(:disabled) {
   transform: none;
@@ -54,10 +80,23 @@
   scale: 1;
   transform-origin: center;
   transition:
-    opacity var(--motion-panel) var(--ease-out),
-    scale var(--motion-panel) var(--ease-out);
+    opacity 155ms var(--ease-out),
+    scale var(--motion-spring) var(--ease-spring);
 }
-.proof-dialog[data-starting-style],
+/* 懒加载弹窗可能在首帧前移除 starting-style，仍从同一深度入场。 */
+@starting-style {
+  .proof-dialog:not([data-instant]) {
+    opacity: 0;
+    scale: 0.88;
+  }
+  .proof-dialog-backdrop:not([data-instant]) {
+    opacity: 0;
+  }
+}
+.proof-dialog[data-starting-style] {
+  opacity: 0;
+  scale: 0.88;
+}
 .proof-dialog[data-ending-style] {
   opacity: 0;
   scale: 0.97;
@@ -73,6 +112,7 @@
 .proof-dialog[data-ending-style],
 .proof-dialog-backdrop[data-ending-style] {
   transition-duration: var(--motion-exit);
+  transition-timing-function: ease-in;
 }
 
 /* Animate the popup surface; its positioner remains anchored to the trigger. */
@@ -86,7 +126,7 @@
   animation: none;
   transition:
     opacity var(--motion-popup) var(--ease-out),
-    scale var(--motion-popup) var(--ease-out),
+    scale 290ms var(--ease-spring),
     translate var(--motion-popup) var(--ease-out);
 }
 .proof-popup-motion[data-side="top"] {
@@ -104,7 +144,7 @@
 .proof-popup-motion[data-starting-style],
 .proof-popup-motion[data-ending-style] {
   opacity: 0;
-  scale: 0.98;
+  scale: 0.94;
   translate: var(--popup-offset-x) var(--popup-offset-y);
 }
 .proof-popup-motion[data-slot="tooltip-content"] {
@@ -283,7 +323,11 @@
   .welcome-main,
   .recent-projects,
   .welcome-diff {
-    animation: welcome-reveal var(--motion-popup) var(--ease-out);
+    animation: welcome-reveal var(--motion-spring) var(--ease-spring);
+  }
+  .recent-projects,
+  .welcome-diff {
+    animation-duration: 460ms;
   }
   .demo-link svg {
     transition: translate var(--motion-feedback) var(--ease-out);
@@ -297,8 +341,9 @@
 }
 @keyframes welcome-reveal {
   from {
-    opacity: 0.65;
-    translate: 0 6px;
+    opacity: 0.5;
+    scale: 0.96;
+    translate: 0 18px;
   }
 }
 @keyframes file-reveal {

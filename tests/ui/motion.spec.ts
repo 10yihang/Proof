@@ -34,10 +34,10 @@ for (const width of [1440, 1024]) {
         panel.locator(":scope > :not(.workspace-pending)").first(),
       ).toBeVisible();
       await expect(panel).toHaveCSS("animation-name", /^workspace-enter/);
-      await expect(panel).toHaveCSS("animation-duration", "0.12s");
+      await expect(panel).toHaveCSS("animation-duration", "0.34s");
       await expect(panel).toHaveCSS(
         "--page-offset",
-        view === "changes" ? "-10px 0" : "10px 0",
+        view === "changes" ? "-22px 0" : "22px 0",
       );
     }
   });
@@ -147,6 +147,48 @@ test("press feedback starts before activation and cancelling a press keeps the w
   );
   await page.mouse.move(800, 20);
   await page.screenshot({ path: ".artifacts/ui-polish/changes-dark.png" });
+});
+
+test("指针打开设置时弹窗从远处进入并回弹到原尺寸", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/?demo=1");
+  await expect(page.locator(".diff-scroll .view-line").first()).toBeVisible();
+  await page.evaluate(() => {
+    document.addEventListener("transitionstart", (event) => {
+      if (
+        event.propertyName !== "scale" ||
+        !(event.target instanceof Element) ||
+        !event.target.matches(".proof-dialog")
+      )
+        return;
+      const animation = event.target
+        .getAnimations()
+        .find(
+          (a) => a instanceof CSSTransition && a.transitionProperty === "scale",
+        );
+      if (animation) animation.pause();
+    });
+  });
+  await page.locator("#settings-toggle").click();
+  const dialog = page.locator(".proof-dialog");
+  await expect
+    .poll(() =>
+      dialog.evaluate((el) =>
+        el.getAnimations().some((a) => a.playState === "paused"),
+      ),
+    )
+    .toBe(true);
+  const values = await dialog.evaluate((el) => {
+    const scale = el.getAnimations().find((a) => a.playState === "paused")!;
+    const duration = Number(scale.effect!.getTiming().duration);
+    return [0, 0.47, 1].map((progress) => {
+      scale.currentTime = duration * progress;
+      return Number(getComputedStyle(el).scale);
+    });
+  });
+  expect(values[0]).toBeLessThan(0.95);
+  expect(values[1]).toBeGreaterThan(1);
+  expect(values[2]).toBe(1);
 });
 
 test("keyboard navigation aligns the sidebar and opens dialogs immediately", async ({
