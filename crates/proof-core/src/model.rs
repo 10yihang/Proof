@@ -159,6 +159,7 @@ pub struct CommitEntry {
 #[serde(rename_all = "camelCase")]
 pub struct CommitGraphPage {
     pub snapshot_id: String,
+    pub graph_version: String,
     pub workspace_id: String,
     pub scope: String,
     pub commits: Vec<CommitEntry>,

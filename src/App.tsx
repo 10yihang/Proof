@@ -16,7 +16,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
-  useLayoutEffect,
+  type ComponentType,
   useMemo,
   useRef,
   useState,
@@ -104,21 +104,50 @@ import "./styles/review-flow.css";
 
 let preferenceWriteQueue: Promise<void> = Promise.resolve();
 
-const WorkspaceOverview = lazy(() => import("./components/WorkspaceOverview"));
-const HistoryDiff = lazy(() =>
-  import("./components/HistoryDiff").then((module) => ({
-    default: module.HistoryDiff,
-  })),
+// 保留按需加载和页面级错误隔离，避免 Suspense 首次显示内容时的额外等待。
+function loadPage<P extends object>(
+  load: () => Promise<ComponentType<P>>,
+  label: () => string,
+) {
+  let loaded: ComponentType<P> | undefined;
+  return function Page(props: P) {
+    const [View, setView] = useState(() => loaded);
+    const [error, setError] = useState<unknown>();
+    useEffect(() => {
+      if (View) return;
+      let disposed = false;
+      load().then(
+        (component) => {
+          loaded = component;
+          if (!disposed) setView(() => component);
+        },
+        (cause) => {
+          if (!disposed) setError(() => cause);
+        },
+      );
+      return () => {
+        disposed = true;
+      };
+    }, [View]);
+    if (error) throw error;
+    return View ? <View {...props} /> : <WorkspacePending label={label()} />;
+  };
+}
+const WorkspaceOverview = loadPage(
+  () => import("./components/WorkspaceOverview").then((m) => m.default),
+  () => t("正在载入总览…"),
 );
-const EditorView = lazy(() =>
-  import("./components/EditorView").then((module) => ({
-    default: module.EditorView,
-  })),
+const HistoryDiff = loadPage(
+  () => import("./components/HistoryDiff").then((m) => m.HistoryDiff),
+  () => t("正在载入比较视图…"),
 );
-const RepositoryView = lazy(() =>
-  import("./components/RepositoryView").then((module) => ({
-    default: module.RepositoryView,
-  })),
+const EditorView = loadPage(
+  () => import("./components/EditorView").then((m) => m.EditorView),
+  () => t("正在载入文件工作区…"),
+);
+const RepositoryView = loadPage(
+  () => import("./components/RepositoryView").then((m) => m.RepositoryView),
+  () => t("正在载入历史工作区…"),
 );
 const Settings = lazy(() =>
   import("./components/Settings").then((module) => ({
@@ -545,10 +574,6 @@ export default function App({
       setTab("changes");
       if (file) void loadFile(file);
     },
-    active &&
-      !diffWindow &&
-      tab === "repository" &&
-      repositorySection === "history",
     busy,
     setBusy,
     () => setDialog("recovery"),
@@ -1940,117 +1965,6 @@ export default function App({
     setTab("repository");
   }
   const workspaceView: WorkspaceView = tab === "repository" ? "history" : tab;
-  const activeWorkspaceId = changes?.workspace.id;
-  const activeSurface =
-    active && !diffWindow
-      ? activeWorkspaceId
-        ? `${activeWorkspaceId}:${workspaceView}`
-        : "welcome"
-      : null;
-  const previousSurface = useRef<{
-    surface: typeof activeSurface;
-    workspaceId?: string;
-    view: WorkspaceView;
-  }>(null);
-  useLayoutEffect(() => {
-    const previous = previousSurface.current;
-    previousSurface.current = {
-      surface: activeSurface,
-      workspaceId: activeWorkspaceId,
-      view: workspaceView,
-    };
-    if (
-      !previous ||
-      activeSurface === null ||
-      previous.surface === activeSurface ||
-      !document.documentElement.dataset.inputModality
-    )
-      return;
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (reducedMotion.matches) return;
-    const root = appRoot.current;
-    const content = root?.querySelector<HTMLElement>(".workspace-content");
-    if (!root || !content) return;
-    const order = Array.from(
-      root.querySelectorAll<HTMLElement>(
-        ".workspace-sidebar [data-workspace-view]",
-      ),
-      (item) => item.dataset.workspaceView,
-    );
-    const previousIndex = order.indexOf(previous.view);
-    const currentIndex = order.indexOf(workspaceView);
-    const returning =
-      previous.workspaceId === activeWorkspaceId &&
-      currentIndex >= 0 &&
-      (previousIndex === -1 || previousIndex > currentIndex);
-    const offset = returning
-      ? "clamp(-108px, -8vw, -64px)"
-      : "clamp(64px, 8vw, 108px)";
-
-    let animation: Animation | undefined;
-    let startFrame: number | undefined;
-    const animateContent = () => {
-      const surface = content.querySelector<HTMLElement>(
-        ":scope > :is(.workspace-page:not([hidden]), .welcome)",
-      );
-      if (
-        !surface?.firstElementChild ||
-        surface.querySelector(":scope > .workspace-pending")
-      )
-        return false;
-
-      observer.disconnect();
-      if (reducedMotion.matches) {
-        release();
-        return true;
-      }
-      const entry = surface.animate?.(
-        [
-          { transform: `translateX(${offset})`, opacity: 0.86 },
-          { transform: "none", opacity: 1 },
-        ],
-        { duration: 300, easing: "cubic-bezier(0.22, 0.72, 0.25, 1)" },
-      );
-      if (entry) {
-        animation = entry;
-        entry.onfinish = release;
-        entry.pause();
-        entry.currentTime = 0;
-        content.dataset.pageSliding = "";
-        content.addEventListener("pointermove", stop, true);
-        content.addEventListener("wheel", stop, {
-          capture: true,
-          passive: true,
-        });
-        startFrame = requestAnimationFrame(() => entry.play());
-      } else {
-        release();
-      }
-      return true;
-    };
-    const observer = new MutationObserver(animateContent);
-    const release = () => {
-      reducedMotion.removeEventListener("change", stop);
-      content.removeEventListener("pointermove", stop, true);
-      content.removeEventListener("wheel", stop, true);
-      delete content.dataset.pageSliding;
-    };
-    const stop = () => {
-      observer.disconnect();
-      release();
-      if (startFrame !== undefined) cancelAnimationFrame(startFrame);
-      if (animation) {
-        animation.onfinish = null;
-        animation.cancel();
-      }
-    };
-    reducedMotion.addEventListener("change", stop);
-    if (!animateContent()) {
-      observer.observe(content, { childList: true, subtree: true });
-    }
-    return stop;
-  }, [activeSurface, activeWorkspaceId, workspaceView]);
-
   function selectWorkspaceView(view: WorkspaceView) {
     if (view === "changes") setFocused(false);
     if (view === "history") showRepository("history");
@@ -2406,24 +2320,20 @@ export default function App({
                     value="overview"
                     className="workspace-page overview-page"
                   >
-                    <Suspense
-                      fallback={<WorkspacePending label={t("正在载入总览…")} />}
-                    >
-                      <WorkspaceOverview
-                        key={changes.workspace.id}
-                        active={active && tab === "overview"}
-                        changes={changes}
-                        demo={demo}
-                        historyRevision={gitActions.graphRevision}
-                        busy={busy || loadingDiff}
-                        coverage={coverage}
-                        nextReview={nextReview}
-                        onOpenFile={(file) => leaveOverview("changes", file)}
-                        onOpenChanges={() => leaveOverview("changes")}
-                        onOpenHistory={() => leaveOverview("history")}
-                        onOpenDiff={openHistoryDiff}
-                      />
-                    </Suspense>
+                    <WorkspaceOverview
+                      key={changes.workspace.id}
+                      active={active && tab === "overview"}
+                      changes={changes}
+                      demo={demo}
+                      historyRevision={gitActions.graphRevision}
+                      busy={busy || loadingDiff}
+                      coverage={coverage}
+                      nextReview={nextReview}
+                      onOpenFile={(file) => leaveOverview("changes", file)}
+                      onOpenChanges={() => leaveOverview("changes")}
+                      onOpenHistory={() => leaveOverview("history")}
+                      onOpenDiff={openHistoryDiff}
+                    />
                   </WorkspacePage>
                 )}
               {diffTabs
@@ -2436,101 +2346,91 @@ export default function App({
                     key={item.id}
                     className="workspace-page diff-tab-page"
                   >
-                    <Suspense
-                      fallback={
-                        <WorkspacePending label={t("正在载入比较视图…")} />
+                    <HistoryDiff
+                      onSearchRequested={
+                        searchTab === item.id &&
+                        active &&
+                        !dialog &&
+                        tab === item.id
+                          ? () => setSearchTab(null)
+                          : undefined
                       }
-                    >
-                      <HistoryDiff
-                        onSearchRequested={
-                          searchTab === item.id &&
-                          active &&
-                          !dialog &&
-                          tab === item.id
-                            ? () => setSearchTab(null)
-                            : undefined
-                        }
-                        panelLayout={repositoryLayout}
-                        onOpenWindow={
-                          demo || diffWindow
-                            ? undefined
-                            : (selection) => {
-                                void request("open_diff_window", {
-                                  selection: {
-                                    kind: "comparison",
-                                    workspaceId: changes.workspace.id,
-                                    ...selection,
-                                  },
-                                }).catch((e) => setError(asError(e)));
-                              }
-                        }
-                        onAgentSettings={(ocr, scope) =>
-                          openSettings(ocr ? "ocr" : "agents", scope)
-                        }
-                        active={active && tab === item.id}
-                        reviewRequest={
-                          reviewIntent?.tab === item.id
-                            ? reviewIntent.revision
-                            : undefined
-                        }
-                        onPendingChange={(pending) =>
-                          trackChildAi(item.id, pending)
-                        }
-                        changes={changes}
-                        demo={demo}
-                        preferences={preferences}
-                        onPreferences={(value) => void updatePreferences(value)}
-                        selection={item.selection}
-                        toolbar={
-                          diffWindow ? undefined : (
-                            <>
-                              {!item.selection.base &&
-                                (item.selection.parents?.length ?? 0) > 1 && (
-                                  <Select
-                                    aria-label={t("Diff 比较父提交")}
-                                    value={item.selection.parent ?? 0}
-                                    onChange={(e) =>
-                                      setDiffTabs((tabs) =>
-                                        tabs.map((t) =>
-                                          t.id === item.id
-                                            ? {
-                                                ...t,
-                                                selection: {
-                                                  ...t.selection,
-                                                  parent: Number(
-                                                    e.target.value,
-                                                  ),
-                                                },
-                                              }
-                                            : t,
-                                        ),
-                                      )
-                                    }
-                                  >
-                                    {item.selection.parents!.map(
-                                      (oid, index) => (
-                                        <option key={oid} value={index}>
-                                          {t("Parent ")}
-                                          {index + 1} · {oid.slice(0, 8)}
-                                        </option>
+                      panelLayout={repositoryLayout}
+                      onOpenWindow={
+                        demo || diffWindow
+                          ? undefined
+                          : (selection) => {
+                              void request("open_diff_window", {
+                                selection: {
+                                  kind: "comparison",
+                                  workspaceId: changes.workspace.id,
+                                  ...selection,
+                                },
+                              }).catch((e) => setError(asError(e)));
+                            }
+                      }
+                      onAgentSettings={(ocr, scope) =>
+                        openSettings(ocr ? "ocr" : "agents", scope)
+                      }
+                      active={active && tab === item.id}
+                      reviewRequest={
+                        reviewIntent?.tab === item.id
+                          ? reviewIntent.revision
+                          : undefined
+                      }
+                      onPendingChange={(pending) =>
+                        trackChildAi(item.id, pending)
+                      }
+                      changes={changes}
+                      demo={demo}
+                      preferences={preferences}
+                      onPreferences={(value) => void updatePreferences(value)}
+                      selection={item.selection}
+                      toolbar={
+                        diffWindow ? undefined : (
+                          <>
+                            {!item.selection.base &&
+                              (item.selection.parents?.length ?? 0) > 1 && (
+                                <Select
+                                  aria-label={t("Diff 比较父提交")}
+                                  value={item.selection.parent ?? 0}
+                                  onChange={(e) =>
+                                    setDiffTabs((tabs) =>
+                                      tabs.map((t) =>
+                                        t.id === item.id
+                                          ? {
+                                              ...t,
+                                              selection: {
+                                                ...t.selection,
+                                                parent: Number(e.target.value),
+                                              },
+                                            }
+                                          : t,
                                       ),
-                                    )}
-                                  </Select>
-                                )}
-                              <Button
-                                className="button compact"
-                                onClick={() => {
-                                  setTab("repository");
-                                  setRepositorySection("history");
-                                }}
-                              >
-                                {t("返回 History")}
-                              </Button>
-                            </>
-                          )
-                        }
-                      />
-                    </Suspense>
+                                    )
+                                  }
+                                >
+                                  {item.selection.parents!.map((oid, index) => (
+                                    <option key={oid} value={index}>
+                                      {t("Parent ")}
+                                      {index + 1} · {oid.slice(0, 8)}
+                                    </option>
+                                  ))}
+                                </Select>
+                              )}
+                            <Button
+                              className="button compact"
+                              onClick={() => {
+                                setTab("repository");
+                                setRepositorySection("history");
+                              }}
+                            >
+                              {t("返回 History")}
+                            </Button>
+                          </>
+                        )
+                      }
+                    />
                   </WorkspacePage>
                 ))}
               <WorkspacePage
@@ -2540,30 +2440,24 @@ export default function App({
                 className="workspace-page history-page"
               >
                 {(repositoryVisited || tab === "repository") && (
-                  <Suspense
-                    fallback={
-                      <WorkspacePending label={t("正在载入历史工作区…")} />
-                    }
-                  >
-                    <RepositoryView
-                      active={active && tab === "repository"}
-                      actions={gitActions}
-                      key={changes.workspace.id}
-                      onOpenDiff={openHistoryDiff}
-                      section={repositorySection}
-                      onSection={setRepositorySection}
-                      changes={changes}
-                      demo={demo}
-                      onOpen={openWorkspace}
-                      onError={(e) => {
-                        if (
-                          current.current?.workspace.id === changes.workspace.id
-                        )
-                          setError(asError(e));
-                      }}
-                      branchDelimiter={preferences.branchDelimiter}
-                    />
-                  </Suspense>
+                  <RepositoryView
+                    active={active && tab === "repository"}
+                    actions={gitActions}
+                    key={changes.workspace.id}
+                    onOpenDiff={openHistoryDiff}
+                    section={repositorySection}
+                    onSection={setRepositorySection}
+                    changes={changes}
+                    demo={demo}
+                    onOpen={openWorkspace}
+                    onError={(e) => {
+                      if (
+                        current.current?.workspace.id === changes.workspace.id
+                      )
+                        setError(asError(e));
+                    }}
+                    branchDelimiter={preferences.branchDelimiter}
+                  />
                 )}
               </WorkspacePage>
               <WorkspacePage
@@ -2573,23 +2467,17 @@ export default function App({
                 className="workspace-page files-page"
               >
                 {(filesVisited || tab === "files") && (
-                  <Suspense
-                    fallback={
-                      <WorkspacePending label={t("正在载入文件工作区…")} />
-                    }
-                  >
-                    <EditorView
-                      key={changes.workspace.id}
-                      workspaceId={changes.workspace.id}
-                      fontSize={preferences.fontSize}
-                      trusted={changes.workspace.trusted}
-                      active={active && tab === "files"}
-                      onDirtyChange={setEditorDirty}
-                      onSavingChange={setEditorSaving}
-                      changedFiles={changes.files}
-                      onChanged={() => void refresh()}
-                    />
-                  </Suspense>
+                  <EditorView
+                    key={changes.workspace.id}
+                    workspaceId={changes.workspace.id}
+                    fontSize={preferences.fontSize}
+                    trusted={changes.workspace.trusted}
+                    active={active && tab === "files"}
+                    onDirtyChange={setEditorDirty}
+                    onSavingChange={setEditorSaving}
+                    changedFiles={changes.files}
+                    onChanged={() => void refresh()}
+                  />
                 )}
               </WorkspacePage>
               <WorkspacePage

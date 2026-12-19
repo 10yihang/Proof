@@ -2679,7 +2679,7 @@ async function openFixture(
                 historyCount: 0,
                 hasMore: false,
               };
-            if (command === "history_graph_version") return graph.snapshotId;
+            if (command === "history_graph_version") return graph.graphVersion;
             if (command === "commit_graph") return graph;
             if (command === "compare_commit")
               return {
@@ -5415,7 +5415,7 @@ test("titlebar exposes a central native drag region with one, two and many proje
     "expanded",
   );
   expect(await page.evaluate(() => (window as any).projectPageEntered)).toBe(
-    true,
+    false,
   );
 });
 

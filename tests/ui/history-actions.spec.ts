@@ -233,8 +233,7 @@ test("History locates HEAD outside loaded pages and keeps the branch visible whi
     ).toBeInViewport();
     // Explicitly inspect another Branch; the checked-out Branch stays main.
     await page
-      .locator(".repository-refs .repo-ref")
-      .filter({ hasText: "feature/ui" })
+      .getByTitle("View History for feature/ui", { exact: true })
       .click();
     await expect(page.locator(".graph-row").first()).toContainText(
       "Other branch work 114",

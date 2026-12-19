@@ -26,7 +26,6 @@ function Harness() {
     false,
     async () => {},
     () => {},
-    active,
   );
   return (
     <>

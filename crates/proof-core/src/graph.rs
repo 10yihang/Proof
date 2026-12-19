@@ -12,6 +12,7 @@ const FORMAT: &str = "--format=%H%x00%P%x00%an%x00%aI%x00%s%x00%D";
 
 pub(crate) struct GraphSnapshot {
     id: String,
+    version: String,
     workspace_id: String,
     scope: String,
     tips: Vec<CommitEntry>,
@@ -61,6 +62,15 @@ impl GraphChunk {
     }
 }
 
+fn graph_version(refs: &[u8], head: &str, branch: &str, shape: &GraphShape) -> String {
+    fingerprint(&[
+        refs,
+        head.as_bytes(),
+        branch.as_bytes(),
+        shape.fingerprint.as_bytes(),
+    ])
+}
+
 impl Proof {
     /// Cheap change detection for a renderer's cached history. Include tags,
     /// non-current local/remote branches and topology overrides, not only HEAD.
@@ -75,13 +85,8 @@ impl Proof {
         )?;
         let head = git.head(&workspace)?.unwrap_or_default();
         let branch = git.branch(&workspace)?.unwrap_or_default();
-        let shape = graph_shape(&git, &workspace)?;
-        Ok(fingerprint(&[
-            &refs,
-            head.as_bytes(),
-            branch.as_bytes(),
-            shape.fingerprint.as_bytes(),
-        ]))
+        let shape = shape_from_refs(&workspace, &refs)?;
+        Ok(graph_version(&refs, &head, &branch, &shape))
     }
 
     /// The root object IDs and ref labels are captured once. Later pages walk
@@ -120,7 +125,7 @@ impl Proof {
                 &workspace,
                 &["for-each-ref", "--format=%(refname)%00%(objectname)"],
             )?;
-            let shape = graph_shape(&git, &workspace)?;
+            let shape = shape_from_refs(&workspace, &before)?;
             if shape.rewritten {
                 return Err(Error::new(
                     "GRAPH_REWRITTEN_HISTORY",
@@ -215,6 +220,12 @@ impl Proof {
             }
             self.graphs.push_back(GraphSnapshot {
                 id: id.clone(),
+                version: graph_version(
+                    &before,
+                    head.as_deref().unwrap_or_default(),
+                    branch.as_deref().unwrap_or_default(),
+                    &shape,
+                ),
                 workspace_id: workspace_id.into(),
                 scope: scope.into(),
                 tips,
@@ -324,6 +335,7 @@ impl Proof {
         }
         Ok(CommitGraphPage {
             snapshot_id: id,
+            graph_version: snapshot.version.clone(),
             workspace_id: workspace_id.into(),
             scope: scope.into(),
             commits,
@@ -423,14 +435,26 @@ struct GraphShape {
     rewritten: bool,
 }
 fn graph_shape(git: &git::Git, workspace: &Workspace) -> Result<GraphShape> {
-    let mut parts = vec![git.query(
+    let refs = git.query(
         workspace,
         &[
             "for-each-ref",
             "--format=%(refname)%00%(objectname)",
             "refs/replace",
         ],
-    )?];
+    )?;
+    shape_from_refs(workspace, &refs)
+}
+
+// 首次捕获和版本检查已有完整引用列表，分页仍单独读取替换引用。
+fn shape_from_refs(workspace: &Workspace, refs: &[u8]) -> Result<GraphShape> {
+    let replacements = refs
+        .split_inclusive(|b| *b == b'\n')
+        .filter(|row| row.starts_with(b"refs/replace/") || row.starts_with(b"refs/replace\0"))
+        .flatten()
+        .copied()
+        .collect();
+    let mut parts = vec![replacements];
     for name in ["shallow", "info/grafts"] {
         match fs::symlink_metadata(Path::new(&workspace.common_dir).join(name)) {
             Ok(_) => parts.push(

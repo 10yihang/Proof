@@ -44,9 +44,6 @@
   min-width: 0;
   min-height: 0;
 }
-.workspace-content[data-page-sliding] {
-  overflow: clip;
-}
 .workspace-content.has-repository {
   overflow: hidden;
   margin: 0 10px 10px;
@@ -139,7 +136,7 @@
   :root[data-input-modality="pointer"]
     .workspace-sidebar
     .workspace-tab-indicator {
-    transition: transform var(--motion-popup) var(--ease-out);
+    transition: transform var(--motion-feedback) var(--ease-out);
   }
 }
 .workspace-sidebar .view-tab.active {

@@ -179,7 +179,7 @@ export function CommitHistory({
     readingHistory.current = true;
     const identity = `${changes.workspace.id}:${scope}:${demo}`;
     const preserve =
-      viewIdentity.current === identity && loadedCommits.current.length > 0;
+      viewIdentity.current === identity && loadedRequest.current !== "";
     viewIdentity.current = identity;
     if (!preserve) {
       loadedRequest.current = "";
@@ -190,26 +190,30 @@ export function CommitHistory({
       setParent(0);
     }
     const load = async () => {
-      // Bind the cached graph to a version read *before* its capture. Entry or
-      // focus only checks this cheap token; a no-op never flashes the loader.
-      // A failed version read leaves the previous graph and its key intact.
-      const version = demo
-        ? "demo"
-        : await request<string>("history_graph_version", {
-            workspaceId: changes.workspace.id,
-          });
+      // 跳过同一轮挂载中已被替换的请求，避免在原生队列里重复捕获快照。
+      await Promise.resolve();
       if (sequence.current !== generation) return null;
-      const requestKey = JSON.stringify([
-        identity,
-        version,
-        changes.head,
-        changes.branch,
-        revision,
-        actions.graphRevision,
-      ]);
-      if (loadedRequest.current === requestKey) {
-        setError(null);
-        return null;
+      // 仅在可复用已有页面时做轻量检查。新快照直接携带捕获时的版本。
+      const requestKey = (version: string) =>
+        JSON.stringify([
+          identity,
+          version,
+          changes.head,
+          changes.branch,
+          revision,
+          actions.graphRevision,
+        ]);
+      if (preserve) {
+        const version = demo
+          ? "demo"
+          : await request<string>("history_graph_version", {
+              workspaceId: changes.workspace.id,
+            });
+        if (sequence.current !== generation) return null;
+        if (loadedRequest.current === requestKey(version)) {
+          setError(null);
+          return null;
+        }
       }
       setBusy(true);
       setError(null);
@@ -237,7 +241,10 @@ export function CommitHistory({
         if (!value.commits.length) break;
         all.push(...value.commits);
       }
-      return { value: { ...value, commits: all }, requestKey };
+      return {
+        value: { ...value, commits: all },
+        requestKey: requestKey(value.graphVersion),
+      };
     };
     void load()
       .then((loaded) => {
@@ -317,6 +324,11 @@ export function CommitHistory({
     actions.graphRevision,
     actions.revision,
   ]);
+
+  // 挂载后先提交本地快照请求，再启动自动拉取与焦点监听。
+  useEffect(() => {
+    if (active) return actions.startHistorySync();
+  }, [active, actions.startHistorySync]);
 
   const query = search.trim().toLowerCase();
   const matches = useMemo(

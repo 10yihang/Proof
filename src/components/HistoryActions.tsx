@@ -1,6 +1,13 @@
 import { Fieldset } from "@base-ui/react/fieldset";
 import { Button, Select, Input } from "./ui/controls";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
 import { Menu } from "@base-ui/react/menu";
 import { DropdownMenuItem as MenuItem } from "./ui/dropdown-menu";
@@ -41,7 +48,6 @@ export function useHistoryActions(
   demo: boolean,
   onChanged: () => Promise<void>,
   onOpenLocalFile: (path: string) => void,
-  historyActive: boolean,
   externalBusy = false,
   onBusyChange?: (busy: boolean) => void,
   onRecovery?: () => void,
@@ -76,13 +82,15 @@ export function useHistoryActions(
       fetchOwner.current = "";
     };
   }, [changes.workspace.id]);
-  useEffect(() => {
-    if (!active || !historyActive || demo || !changes.workspace.trusted) return;
+  const [stateRevision, setStateRevision] = useState(0);
+  const startHistorySync = useCallback(() => {
+    if (!active || demo || !changes.workspace.trusted) return;
     let disposed = false;
-    const fetch = () => {
+    const fetch = (event?: Event) => {
       if (document.visibilityState === "hidden" || running.current) return;
-      // Reconcile local refs on entry/focus even while network is throttled.
-      setRevision((value) => value + 1);
+      // 进入时提交图已发起读取，仅刷新操作状态，避免取消并重启首屏请求。
+      if (event) setRevision((value) => value + 1);
+      else setStateRevision((value) => value + 1);
       // The native core owns the per-repository, one-minute throttle. Keeping it
       // there also covers remounts, multiple windows and linked Worktrees.
       void request<boolean>("history_auto_fetch", {
@@ -104,7 +112,9 @@ export function useHistoryActions(
             setRevision((value) => value + 1);
         });
     };
-    fetch();
+    queueMicrotask(() => {
+      if (!disposed) fetch();
+    });
     window.addEventListener("focus", fetch);
     document.addEventListener("visibilitychange", fetch);
     return () => {
@@ -112,13 +122,7 @@ export function useHistoryActions(
       window.removeEventListener("focus", fetch);
       document.removeEventListener("visibilitychange", fetch);
     };
-  }, [
-    active,
-    historyActive,
-    demo,
-    changes.workspace.id,
-    changes.workspace.trusted,
-  ]);
+  }, [active, request, demo, changes.workspace.id, changes.workspace.trusted]);
   useEffect(() => {
     if (!active || demo) return;
     let cancelled = false;
@@ -142,6 +146,7 @@ export function useHistoryActions(
     changes.head,
     changes.branch,
     changes.operation,
+    stateRevision,
     revision,
     demo,
     active,
@@ -225,6 +230,7 @@ export function useHistoryActions(
     busy,
     revision,
     graphRevision,
+    startHistorySync,
     refresh: () => {
       setRevision((value) => value + 1);
       setGraphRevision((value) => value + 1);

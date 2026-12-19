@@ -136,6 +136,7 @@ export function RepositoryView({
     });
   }
   useEffect(() => {
+    if (!active) return;
     let cancelled = false;
     if (demo) {
       setBranches(demoGraphPage().branches);
@@ -149,25 +150,31 @@ export function RepositoryView({
       ]);
       return;
     }
-    void Promise.all([
-      request<BranchEntry[]>("branches", { workspaceId: changes.workspace.id }),
-      request<WorktreeEntry[]>("worktrees", {
-        workspaceId: changes.workspace.id,
-      }),
-    ])
-      .then(([refs, trees]) => {
-        if (!cancelled) {
-          setBranches(refs);
-          setWorktrees(trees);
-        }
-      })
-      .catch((e) => {
-        if (!cancelled) onError(e);
-      });
+    queueMicrotask(() => {
+      if (cancelled) return;
+      void Promise.all([
+        request<BranchEntry[]>("branches", {
+          workspaceId: changes.workspace.id,
+        }),
+        request<WorktreeEntry[]>("worktrees", {
+          workspaceId: changes.workspace.id,
+        }),
+      ])
+        .then(([refs, trees]) => {
+          if (!cancelled) {
+            setBranches(refs);
+            setWorktrees(trees);
+          }
+        })
+        .catch((e) => {
+          if (!cancelled) onError(e);
+        });
+    });
     return () => {
       cancelled = true;
     };
   }, [
+    active,
     changes.workspace.id,
     changes.head,
     changes.branch,

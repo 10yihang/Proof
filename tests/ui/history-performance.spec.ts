@@ -1,8 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
 import { chooseOption } from "./controls";
 
-async function open(page: Page, failVersionInitially = false) {
-  await page.addInitScript((failVersionInitially) => {
+async function open(page: Page, failGraphInitially = false) {
+  await page.addInitScript((failGraphInitially) => {
     const commits = Array.from({ length: 250 }, (_, i) => ({
       oid: (i + 1).toString(16).padStart(40, "0"),
       parents: i < 249 ? [(i + 2).toString(16).padStart(40, "0")] : [],
@@ -19,7 +19,8 @@ async function open(page: Page, failVersionInitially = false) {
       calls: [] as { command: string; offset?: number }[],
       snapshots: 0,
       refsChanged: false,
-      failVersion: failVersionInitially,
+      failVersion: false,
+      failGraph: failGraphInitially,
       holdVersion: false,
       releaseVersion: null as null | (() => void),
       holdGraph: false,
@@ -74,6 +75,12 @@ async function open(page: Page, failVersionInitially = false) {
             ];
           if (command === "worktrees") return [];
           if (command === "commit_graph") {
+            if (state.failGraph)
+              throw {
+                code: "GIT_FAILED",
+                message: "Snapshot temporarily unavailable",
+                detail: "fixture",
+              };
             const offset = args.offset ?? 0;
             const snapshotId =
               args.snapshotId ?? `snapshot-${++state.snapshots}`;
@@ -85,6 +92,11 @@ async function open(page: Page, failVersionInitially = false) {
             }
             return {
               snapshotId,
+              graphVersion: JSON.stringify([
+                state.head,
+                state.feature,
+                state.tag,
+              ]),
               workspaceId: args.workspaceId,
               scope: args.scope,
               offset,
@@ -111,9 +123,9 @@ async function open(page: Page, failVersionInitially = false) {
         },
       },
     });
-  }, failVersionInitially);
+  }, failGraphInitially);
   await page.goto("/tests/ui/fixtures/history-performance.html");
-  if (!failVersionInitially)
+  if (!failGraphInitially)
     await expect(page.locator(".graph-row").first()).toBeVisible();
 }
 
@@ -301,22 +313,22 @@ test("external branch and tag moves invalidate history even when HEAD and automa
   ).toContainText("tag: v-test");
 });
 
-test("a failed initial version read cannot establish a stale graph baseline", async ({
+test("a failed initial snapshot cannot establish a stale graph baseline", async ({
   page,
 }) => {
   await open(page, true);
   await expect(page.locator(".graph-error")).toContainText(
-    "Version temporarily unavailable",
+    "Snapshot temporarily unavailable",
   );
-  expect(await graphOffsets(page)).toEqual([]);
+  expect(await graphOffsets(page)).toEqual([0]);
   await page.evaluate(() => {
     const state = (window as any).historyPerformance;
     state.feature = state.commits[30].oid;
     state.tag = state.commits[10].oid;
-    state.failVersion = false;
+    state.failGraph = false;
     window.dispatchEvent(new Event("focus"));
   });
-  await expect.poll(() => graphOffsets(page)).toEqual([0]);
+  await expect.poll(() => graphOffsets(page)).toEqual([0, 0]);
   await expect(
     page.locator(".graph-row").filter({ hasText: "Commit 30" }),
   ).toContainText("feature");

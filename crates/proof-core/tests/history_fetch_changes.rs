@@ -133,6 +133,8 @@ fn graph_version_tracks_external_branches_tags_and_symbolic_head_without_consumi
     let mut proof = Proof::open(f.temp.path().join("data")).unwrap();
     let workspace = proof.open_workspace(f.repo.to_str().unwrap()).unwrap();
     let initial = proof.history_graph_version(&workspace.id).unwrap();
+    let page = proof.commit_graph(&workspace.id, None, 0, "all").unwrap();
+    assert_eq!(initial, page.graph_version);
     assert_eq!(initial, proof.history_graph_version(&workspace.id).unwrap());
     let head = git(&f.repo, &["rev-parse", "HEAD"]);
     git(&f.repo, &["branch", "feature"]);

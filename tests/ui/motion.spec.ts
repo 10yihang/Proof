@@ -1,4 +1,4 @@
-import { test, expect, type Locator, type Page } from "@playwright/test";
+import { test, expect, type Locator } from "@playwright/test";
 
 async function presentation(surface: Locator) {
   return surface.evaluate((element) => {
@@ -18,167 +18,53 @@ async function presentation(surface: Locator) {
   });
 }
 
-type PageMotionState = Window & {
-  pageEntries: Animation[];
-  selectionMoved: boolean;
-};
-
-async function observePageMotion(page: Page) {
-  await page.evaluate(() => {
-    const state = window as unknown as PageMotionState;
-    state.pageEntries = [];
-    state.selectionMoved = false;
-    const animate = Element.prototype.animate;
-    Element.prototype.animate = function (keyframes, options) {
-      const animation = animate.call(this, keyframes, options);
-      if (this.classList.contains("workspace-page")) {
-        state.pageEntries.push(animation);
-      }
-      return animation;
-    };
-    document.addEventListener("transitionrun", (event) => {
-      if (
-        event.propertyName === "transform" &&
-        event.target instanceof Element &&
-        event.target.classList.contains("workspace-tab-indicator")
-      )
-        state.selectionMoved = true;
-    });
-  });
-}
-
-function pageEntries(page: Page) {
-  return page.evaluate(() =>
-    (window as unknown as PageMotionState).pageEntries.map((entry) => ({
-      state: entry.playState,
-      duration: entry.effect?.getTiming().duration,
-      transform:
-        entry.effect instanceof KeyframeEffect
-          ? entry.effect.getKeyframes()[0]?.transform
-          : undefined,
-    })),
-  );
-}
-
 for (const width of [1440, 1024]) {
-  test(`pointer page transitions are interruptible at ${width}px`, async ({
-    page,
-  }) => {
+  test(`在 ${width}px 窗口快速切页时，正文保持原位`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.goto("/?demo=1");
     await expect(page.locator(".diff-panel")).toBeVisible();
     const nav = page.getByRole("navigation", { name: "Worktree" });
-    await expect(nav.locator(".workspace-tab-indicator")).toBeVisible();
-    if (width === 1024) {
-      const settings = page.getByRole("button", { name: "设置", exact: true });
-      await settings.click();
-      await page.getByRole("button", { name: "深色", exact: true }).click();
-      await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-      await page.keyboard.press("Escape");
+    for (const view of ["commit", "history", "files", "changes"]) {
+      const tab = nav.locator(`[data-workspace-view="${view}"]`);
+      await tab.click();
+      await expect(tab).toHaveAttribute("aria-current", "page");
+      const panel = page.locator(".workspace-page:not([hidden])");
+      await expect(
+        panel.locator(":scope > :not(.workspace-pending)").first(),
+      ).toBeVisible();
+      expect(await panel.evaluate((el) => el.getAnimations().length)).toBe(0);
     }
-    await observePageMotion(page);
-
-    const commit = nav.getByRole("tab", { name: /^Commit/ });
-    await commit.click();
-    await expect(commit).toHaveAttribute("aria-current", "page");
-    const commitPanel = page.locator(".commit-page:not([hidden])");
-    await expect(commitPanel).toBeVisible();
-    expect((await pageEntries(page))[0]).toMatchObject({
-      duration: 300,
-      transform: expect.stringMatching(/translateX\(clamp\(64px/),
-    });
-    await expect
-      .poll(() =>
-        page.evaluate(
-          () => (window as unknown as PageMotionState).selectionMoved,
-        ),
-      )
-      .toBe(true);
-
-    await nav.getByRole("tab", { name: "History", exact: true }).click();
-    await expect(
-      page.locator(".history-page:not([hidden]) .repository-view"),
-    ).toBeVisible();
-    const entries = await pageEntries(page);
-    expect(entries).toHaveLength(2);
-    expect(entries[0].state).toBe("idle");
-    expect(entries[1].state).not.toBe("idle");
-
-    await page.keyboard.press("Meta+1");
-    const changes = page.locator(".changes-page:not([hidden])");
-    await expect(changes.locator(".diff-panel")).toBeVisible();
-    const returning = await pageEntries(page);
-    expect(returning.slice(0, 2).map((entry) => entry.state)).toEqual([
-      "idle",
-      "idle",
-    ]);
-    expect(returning[2].transform).toMatch(/translateX\(clamp\(-108px/);
-    const content = page.locator(".workspace-content:visible");
-    await expect(content).toHaveAttribute("data-page-sliding", "");
-    const area = (await content.boundingBox())!;
-    await page.mouse.move(area.x + area.width / 2, area.y + 40);
-    await expect(content).not.toHaveAttribute("data-page-sliding", "");
-    expect((await pageEntries(page))[2].state).toBe("idle");
-    expect(await presentation(changes)).toMatchObject({ animations: 0 });
   });
 }
 
-test("the first History transition slides in the loaded page at normal speed", async ({
-  page,
-}) => {
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  let releaseHistory!: () => void;
-  const historyModule = new Promise<void>((resolve) => {
-    releaseHistory = resolve;
-  });
+test("首次打开 History 在模块就绪后直接显示内容", async ({ page }) => {
   await page.route("**/src/components/RepositoryView.tsx*", async (route) => {
-    await historyModule;
-    await route.continue();
-  });
-  try {
-    await page.goto("/?demo=1");
-    await expect(page.locator(".diff-panel")).toBeVisible();
-    await page.getByRole("tab", { name: "History", exact: true }).click();
-    const history = page.locator(".history-page:not([hidden])");
-    await expect(history.locator(".workspace-pending")).toBeVisible();
-    expect(
-      await history.evaluate((panel) => panel.getAnimations().length),
-    ).toBe(0);
-
-    const frames = history.evaluate((panel) => {
-      return new Promise<number[]>((resolve) => {
-        const positions: number[] = [];
-        const deadline = performance.now() + 2500;
-        const sample = (now: number) => {
-          if (panel.querySelector(".repository-view")) {
-            const transform = getComputedStyle(panel).transform;
-            positions.push(
-              new DOMMatrix(transform === "none" ? undefined : transform).m41,
-            );
-          }
-          if (
-            now >= deadline ||
-            (positions.length > 1 && positions.at(-1) === 0)
-          ) {
-            resolve(positions);
-          } else {
-            requestAnimationFrame(sample);
-          }
-        };
-        requestAnimationFrame(sample);
-      });
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      body:
+        (await response.text()) + "\nperformance.mark('history-module-ready');",
     });
-    releaseHistory();
-    const positions = await frames;
-    expect(Math.max(...positions)).toBeGreaterThan(50);
-    expect(
-      positions.filter((position) => position > 16).length,
-    ).toBeGreaterThan(2);
-    expect(positions.at(-1)).toBe(0);
-  } finally {
-    releaseHistory();
-  }
+  });
+  await page.goto("/?demo=1");
+  await page.getByRole("tab", { name: "History", exact: true }).click();
+  const panel = page.locator(".history-page:not([hidden])");
+  const delay = await panel.evaluate(
+    (el) =>
+      new Promise<number>((resolve) => {
+        const check = () => {
+          if (!el.querySelector(".repository-view"))
+            return requestAnimationFrame(check);
+          resolve(
+            performance.now() -
+              performance.getEntriesByName("history-module-ready")[0].startTime,
+          );
+        };
+        check();
+      }),
+  );
+  expect(delay).toBeLessThan(200);
 });
 
 test("a failed History load leaves Local changes usable", async ({ page }) => {
@@ -213,31 +99,6 @@ test("a failed History load leaves Local changes usable", async ({ page }) => {
   } finally {
     failHistory();
   }
-});
-
-test("opening a comparison and closing its tab slide in opposite directions", async ({
-  page,
-}) => {
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("/?demo=1");
-  await expect(page.locator(".diff-panel")).toBeVisible();
-  await observePageMotion(page);
-  await page.getByRole("tab", { name: "History", exact: true }).click();
-  const graph = page.getByRole("listbox", { name: "提交列表与分支关系" });
-  await graph.getByRole("option").first().dblclick();
-  const close = page.getByRole("button", { name: /^关闭标签页/ });
-  await expect(close).toBeVisible();
-  await expect.poll(() => pageEntries(page)).toHaveLength(2);
-  expect((await pageEntries(page))[1].transform).toMatch(
-    /translateX\(clamp\(64px/,
-  );
-
-  await close.click();
-  await expect(graph).toBeVisible();
-  await expect.poll(() => pageEntries(page)).toHaveLength(3);
-  expect((await pageEntries(page))[2].transform).toMatch(
-    /translateX\(clamp\(-108px/,
-  );
 });
 
 test("press feedback starts before activation and cancelling a press keeps the workspace open", async ({
@@ -435,10 +296,13 @@ test("reduced motion preserves pointer opacity feedback and immediate keyboard d
     dialog.getByRole("button", { name: "深色", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
-  await observePageMotion(page);
   await page.getByRole("tab", { name: "History", exact: true }).click();
   await expect(
     page.locator(".history-page:not([hidden]) .repository-view"),
   ).toBeVisible();
-  expect(await pageEntries(page)).toHaveLength(0);
+  expect(
+    await page
+      .locator(".history-page:visible")
+      .evaluate((el) => el.getAnimations().length),
+  ).toBe(0);
 });

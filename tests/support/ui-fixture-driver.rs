@@ -174,6 +174,12 @@ fn dispatch(proof: &mut Proof, command: &str, a: &Value) -> Result<Value, Error>
             s("expectedRevision")
         )?),
         "observer_file_context" => json!(proof.observer_file_context(s("workspaceId"), s("path"))?),
+        "repository_overview" => {
+            let days: Vec<u64> = serde_json::from_value(a["dayStarts"].clone())?;
+            json!(proof
+                .prepare_repository_overview(s("workspaceId"))?
+                .run(&days)?)
+        }
         "history_graph_version" => json!(proof.history_graph_version(s("workspaceId"))?),
         "commit_graph" => json!(proof.commit_graph(
             s("workspaceId"),
@@ -215,11 +221,9 @@ fn dispatch(proof: &mut Proof, command: &str, a: &Value) -> Result<Value, Error>
             a["offset"].as_u64().unwrap_or(0) as usize,
             a["path"].as_str()
         )?),
-        "read_text_file" => json!(proof.read_text_file(
-            s("workspaceId"),
-            s("path"),
-            a["revision"].as_str()
-        )?),
+        "read_text_file" => {
+            json!(proof.read_text_file(s("workspaceId"), s("path"), a["revision"].as_str())?)
+        }
         "save_text_file" => json!(proof.save_text_file(
             s("workspaceId"),
             s("path"),
@@ -227,11 +231,9 @@ fn dispatch(proof: &mut Proof, command: &str, a: &Value) -> Result<Value, Error>
             a["expectedFingerprint"].as_str()
         )?),
         "create_text_file" => json!(proof.create_text_file(s("workspaceId"), s("path"))?),
-        "rename_text_file" => json!(proof.rename_text_file(
-            s("workspaceId"),
-            s("from"),
-            s("to")
-        )?),
+        "rename_text_file" => {
+            json!(proof.rename_text_file(s("workspaceId"), s("from"), s("to"))?)
+        }
         "delete_text_file" => json!(proof.delete_text_file(s("workspaceId"), s("path"))?),
         "stage_files" => json!(proof.stage_files(
             s("workspaceId"),

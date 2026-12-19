@@ -101,6 +101,7 @@ export function demoGraphPage(scope = "all"): CommitGraphPage {
   if (scope !== "all") visit(root);
   return {
     snapshotId: "demo-graph",
+    graphVersion: "demo",
     workspaceId: "demo-worktree",
     scope,
     commits:

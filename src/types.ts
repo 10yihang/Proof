@@ -135,6 +135,7 @@ export interface CommitEntry {
   boundary?: "shallow" | null;
 }
 export interface CommitGraphPage {
+  graphVersion: string;
   snapshotId: string;
   workspaceId: string;
   scope: string;

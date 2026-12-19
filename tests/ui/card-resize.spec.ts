@@ -505,3 +505,36 @@ test("Card dimensions stay separate between views and repositories", async ({
     f.close();
   }
 });
+
+test("真实仓库切换总览、历史和文件时保留已加载内容", async ({ page }) => {
+  const f = await fixture(page);
+  try {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await f.open("History");
+    await expect(page.locator(".graph-row").first()).toBeVisible();
+    const initial = f.calls.map((call) => call.command);
+    expect(initial.filter((name) => name === "commit_graph")).toHaveLength(1);
+    expect(initial).not.toContain("history_graph_version");
+    expect(initial.indexOf("commit_graph")).toBeLessThan(
+      initial.indexOf("history_auto_fetch"),
+    );
+    const nav = page.getByRole("navigation", { name: "Worktree" });
+    for (let round = 0; round < 2; round++) {
+      for (const [name, selector] of [
+        ["Overview", ".ov-commit"],
+        ["Files", ".editor-tree-row"],
+        ["History", ".graph-row"],
+      ]) {
+        await nav.getByRole("tab", { name, exact: true }).click();
+        const panel = page.locator(".workspace-page:not([hidden])");
+        await expect(panel.locator(selector).first()).toBeVisible();
+        expect(await panel.evaluate((el) => el.getAnimations().length)).toBe(0);
+      }
+    }
+    expect(
+      f.calls.filter((call) => call.command === "repository_overview"),
+    ).toHaveLength(1);
+  } finally {
+    f.close();
+  }
+});
