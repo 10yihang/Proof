@@ -24,7 +24,7 @@ import {
   Warning,
   type Icon,
 } from "@phosphor-icons/react";
-import { useRequest } from "../api";
+import { useOverviewRequest } from "../api";
 import { getLanguage, t } from "../i18n";
 import {
   contributors,
@@ -52,6 +52,7 @@ const num = (value: number) => value.toLocaleString(getLanguage());
 
 export default function WorkspaceOverview({
   active,
+  refreshWorkspace,
   changes,
   demo,
   historyRevision,
@@ -64,6 +65,7 @@ export default function WorkspaceOverview({
   onOpenDiff,
 }: {
   active: boolean;
+  refreshWorkspace: () => void;
   changes: Changes;
   demo: boolean;
   historyRevision: number;
@@ -75,21 +77,24 @@ export default function WorkspaceOverview({
   onOpenHistory: () => void;
   onOpenDiff: (comparison: HistoryComparison) => void;
 }) {
-  const request = useRequest();
+  const request = useOverviewRequest();
   const { head, branch, files, workspace } = changes;
   const today = +shiftDay(new Date(), 0);
   const now = new Date(today);
   const dayStarts = useMemo(() => overviewDayStarts(new Date(today)), [today]);
   const [range, setRange] = useState<OverviewRange>(30);
   const [revision, setRevision] = useState(0);
-  const [result, setResult] = useState<{
+  type Snapshot = {
     key: string;
-    value: RepositoryOverview | null;
-  }>();
-  const read = useRef<{
-    key: string;
-    promise: Promise<RepositoryOverview | null>;
-  } | null>(null);
+    value: Partial<RepositoryOverview> | null;
+    done: boolean;
+  };
+  const [result, setResult] = useState<Snapshot>();
+  type OverviewJob = {
+    snapshot: Snapshot;
+    notify?: (snapshot: Snapshot) => void;
+  };
+  const read = useRef<OverviewJob | null>(null);
   const key = JSON.stringify([
     workspace.id,
     head,
@@ -99,7 +104,7 @@ export default function WorkspaceOverview({
     revision,
   ]);
   const stillCurrent = result?.key === key;
-  const pending = !demo && !stillCurrent;
+  const pending = !demo && !(stillCurrent && result.done);
   const failed = !demo && stillCurrent && !result?.value;
   const sample = useMemo(
     () => (demo ? demoRepositoryOverview(new Date(today)) : null),
@@ -108,43 +113,58 @@ export default function WorkspaceOverview({
   const data = demo ? sample : stillCurrent ? result.value : null;
 
   useEffect(() => {
-    if (!active || demo || stillCurrent) return;
-    if (read.current?.key !== key) {
-      read.current = {
-        key,
-        promise: request<RepositoryOverview>("repository_overview", {
-          workspaceId: workspace.id,
-          dayStarts,
-        })
-          .then((value) =>
-            value.head === head && value.branch === branch ? value : null,
-          )
-          .catch(() => null),
+    if (!active || demo) return;
+    if (read.current?.snapshot.key !== key) {
+      const job: OverviewJob = { snapshot: { key, value: {}, done: false } };
+      read.current = job;
+      const publish = (value: Snapshot["value"], done: boolean) => {
+        if (read.current !== job || job.snapshot.done) return;
+        job.snapshot = { key, value, done };
+        job.notify?.(job.snapshot);
       };
+      const matches = (value: Partial<RepositoryOverview>) =>
+        value.head === head && value.branch === branch;
+      void request(workspace.id, dayStarts, (part) => {
+        if (matches(part)) publish({ ...job.snapshot.value, ...part }, false);
+      })
+        .then((value) => publish(matches(value) ? value : null, true))
+        .catch(() => publish(null, true));
     }
+    // 隐藏时只保留最新快照，返回后恢复进度，不重复启动 Git。
+    const job = read.current;
+    job.notify = setResult;
+    setResult(job.snapshot);
+    return () => {
+      job.notify = undefined;
+    };
+  }, [active, branch, dayStarts, demo, head, key, request, workspace.id]);
+
+  // 等统计请求发出再刷新工作区，避免首次加载模块时被 Git 状态查询抢先。
+  useEffect(() => {
+    if (!active || demo) return;
     let cancelled = false;
-    void read.current.promise.then((value) => {
-      if (!cancelled) setResult({ key, value });
+    // 切回仓库时，父组件在本轮 Effect 中重新注册刷新器。
+    queueMicrotask(() => {
+      if (!cancelled) refreshWorkspace();
     });
     return () => {
       cancelled = true;
     };
-  }, [
-    active,
-    branch,
-    dayStarts,
-    demo,
-    head,
-    key,
-    request,
-    stillCurrent,
-    workspace.id,
-  ]);
+  }, [active, demo, refreshWorkspace]);
 
+  const language = getLanguage();
+  const activity = data?.activity;
+  const heatmap = useMemo(
+    () => activity && <Heatmap activity={activity} now={new Date(today)} />,
+    [activity, today, language],
+  );
   const conflict = files.find((file) => file.conflicted);
   const target = conflict ?? nextReview;
   const ReviewIcon = conflict ? Warning : target ? Checks : CheckCircle;
-  const changeCount = new Set(files.map((file) => file.path)).size;
+  const changeCount = useMemo(
+    () => new Set(files.map((file) => file.path)).size,
+    [files],
+  );
 
   function unavailable(message: string) {
     return (
@@ -284,8 +304,12 @@ export default function WorkspaceOverview({
           </div>
         )}
         <Card name="ov-contributors" icon={Users} title={t("贡献者")}>
-          {data ? (
-            <Contributors data={data} now={now} range={range} />
+          {activity && data?.contributors ? (
+            <Contributors
+              data={{ activity, contributors: data.contributors }}
+              now={now}
+              range={range}
+            />
           ) : (
             unavailable(t("这段时间没有提交"))
           )}
@@ -300,7 +324,7 @@ export default function WorkspaceOverview({
               : t("按已提交文件")
           }
         >
-          {data ? (
+          {data?.extensions ? (
             <Languages extensions={data.extensions} />
           ) : (
             unavailable(t("暂无已提交文件"))
@@ -312,11 +336,7 @@ export default function WorkspaceOverview({
           title={t("提交热力图")}
           aside={t("最近一年")}
         >
-          {data ? (
-            <Heatmap activity={data.activity} now={now} />
-          ) : (
-            unavailable(t("暂无提交活动"))
-          )}
+          {heatmap ?? unavailable(t("暂无提交活动"))}
         </Card>
         <Card
           name="ov-branches"
@@ -324,7 +344,7 @@ export default function WorkspaceOverview({
           title={t("分支与协作")}
           action={<Jump onClick={onOpenHistory}>{t("查看分支")}</Jump>}
         >
-          {data ? (
+          {data?.branches ? (
             <Branches value={data.branches} />
           ) : (
             unavailable(t("暂无分支信息"))
@@ -344,7 +364,7 @@ export default function WorkspaceOverview({
           title={t("代码增删")}
           aside={t("非合并提交")}
         >
-          {data ? (
+          {data?.lines !== undefined ? (
             <Churn lines={data.lines} range={range} now={now} />
           ) : (
             unavailable(t("暂无代码增删"))
@@ -356,7 +376,7 @@ export default function WorkspaceOverview({
           title={t("最近提交")}
           action={<Jump onClick={onOpenHistory}>{t("查看历史")}</Jump>}
         >
-          {data ? (
+          {data?.recent ? (
             <Recent commits={data.recent} onOpenDiff={onOpenDiff} />
           ) : (
             unavailable(t("仓库还没有提交"))
@@ -419,7 +439,7 @@ function Contributors({
   now,
   range,
 }: {
-  data: RepositoryOverview;
+  data: Pick<RepositoryOverview, "activity" | "contributors">;
   now: Date;
   range: OverviewRange;
 }) {

@@ -1,4 +1,8 @@
-use crate::{git::Git, model::*, process, Error, Proof, Result};
+use crate::{
+    git::{read_pair, Git},
+    model::*,
+    process, Error, Proof, Result,
+};
 use serde::Serialize;
 use std::{collections::BTreeMap, path::Path, time::Duration};
 
@@ -70,6 +74,14 @@ impl Proof {
 
 impl RepositoryOverviewRead {
     pub fn run(self, day_starts: &[u64]) -> Result<RepositoryOverview> {
+        self.run_with_progress(day_starts, |_| {})
+    }
+
+    pub fn run_with_progress(
+        self,
+        day_starts: &[u64],
+        emit: impl Fn(serde_json::Value) + Sync,
+    ) -> Result<RepositoryOverview> {
         if day_starts.len() != ACTIVITY_DAYS + 1
             || day_starts.windows(2).any(|pair| pair[0] >= pair[1])
         {
@@ -79,43 +91,58 @@ impl RepositoryOverviewRead {
                 "Expected a year of increasing calendar day boundaries",
             ));
         }
-        let head = self.git.head(&self.workspace)?;
-        let branch = self.git.branch(&self.workspace)?;
-        let (branches, branch_tips) = self.branches(head.as_deref())?;
-        let recent = parse_history(&self.log(
-            &branch_tips,
-            &[
-                "-z",
-                "--max-count=4",
-                "--format=%H%x00%P%x00%aN%x00%cI%x00%s",
-            ],
-        )?)?;
-        let (activity, contributors) = collect_activity(
-            &self.dated_log(&branch_tips, &["-z", "--format=%ct%x00%aN"], day_starts[0])?,
-            day_starts,
-        )?;
-        let extensions = if let Some(oid) = head.as_deref() {
-            extensions_in_tree(&self.query(&["ls-tree", "-rz", oid, "--"])?)
-        } else {
-            BTreeMap::new()
+        let identity = || {
+            read_pair(
+                || self.git.head(&self.workspace),
+                || self.git.branch(&self.workspace),
+            )
         };
-        // A failed large diff read leaves the other statistics usable.
-        let lines = self
-            .dated_log(
+        let (head, branch) = identity()?;
+        let (branches, branch_tips) = self.branches(head.as_deref())?;
+        // 中间结果仅用于当前请求的预览，完整结果仍须通过最后的身份校验。
+        let publish = |mut part: serde_json::Value| {
+            part["head"] = serde_json::json!(head);
+            part["branch"] = serde_json::json!(branch);
+            emit(part);
+        };
+        publish(serde_json::json!({"branches":branches}));
+        // 最多三个并行读取，共享同一批分支起点；全部结束后再校验 HEAD。
+        let activity = || {
+            let (activity, contributors) = collect_activity(
+                &self.dated_log(&branch_tips, &["-z", "--format=%ct%x00%aN"], day_starts[0])?,
+                day_starts,
+            )?;
+            publish(serde_json::json!({"activity":activity,"contributors":contributors}));
+            Ok((activity, contributors))
+        };
+        let summary = || {
+            let recent = parse_history(&self.log(
                 &branch_tips,
                 &[
-                    "--no-merges",
-                    "--no-ext-diff",
-                    "--no-textconv",
-                    "--no-renames",
-                    "--shortstat",
-                    "--format=%x00%ct",
+                    "-z",
+                    "--max-count=4",
+                    "--format=%H%x00%P%x00%aN%x00%cI%x00%s",
                 ],
-                day_starts[ACTIVITY_DAYS - RANGES[2]],
-            )
-            .and_then(|data| parse_lines(&data, day_starts))
-            .ok();
-        if head != self.git.head(&self.workspace)? || branch != self.git.branch(&self.workspace)? {
+            )?)?;
+            publish(serde_json::json!({"recent":recent}));
+            let extensions = if let Some(oid) = head.as_deref() {
+                extensions_in_tree(&self.query(&["ls-tree", "-rz", oid, "--"])?)
+            } else {
+                BTreeMap::new()
+            };
+            publish(serde_json::json!({"extensions":extensions}));
+            Ok((recent, extensions))
+        };
+        let (lines, ((activity, contributors), (recent, extensions))) = read_pair(
+            || {
+                let lines = self.line_changes(&branch_tips, day_starts).ok();
+                publish(serde_json::json!({"lines":lines}));
+                Ok(lines)
+            },
+            || read_pair(activity, summary),
+        )?;
+        let (latest_head, latest_branch) = identity()?;
+        if head != latest_head || branch != latest_branch {
             return Err(Error::stale());
         }
         Ok(RepositoryOverview {
@@ -128,6 +155,23 @@ impl RepositoryOverviewRead {
             lines,
             branches,
         })
+    }
+
+    // 大型仓库的增删行统计失败时，其他卡片仍可正常显示。
+    fn line_changes(&self, tips: &str, day_starts: &[u64]) -> Result<Vec<LineChange>> {
+        let data = self.dated_log(
+            tips,
+            &[
+                "--no-merges",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--no-renames",
+                "--shortstat",
+                "--format=%x00%ct",
+            ],
+            day_starts[ACTIVITY_DAYS - RANGES[2]],
+        )?;
+        parse_lines(&data, day_starts)
     }
 
     fn query(&self, args: &[&str]) -> Result<Vec<u8>> {
@@ -186,14 +230,16 @@ impl RepositoryOverviewRead {
     }
 
     fn branches(&self, head: Option<&str>) -> Result<(BranchOverview, String)> {
-        let refs = self.query(&[
+        let args = [
             "for-each-ref",
             "--format=%(refname)%00%(HEAD)%00%(committerdate:unix)%00%(symref)%00%(upstream)%00%(objectname)",
             "refs/heads",
             "refs/remotes",
-        ])?;
+        ];
+        let (refs, worktrees) =
+            read_pair(|| self.query(&args), || self.git.worktrees(&self.workspace))?;
         let mut overview = BranchOverview {
-            worktrees: self.git.worktrees(&self.workspace)?.len(),
+            worktrees: worktrees.len(),
             ..Default::default()
         };
         let cutoff = (crate::now() / 1000).saturating_sub(STALE_SECONDS);
@@ -240,7 +286,9 @@ impl RepositoryOverviewRead {
                 overview.stale += 1;
             }
         }
-        if let Some(head) = head {
+        if head.is_some() && overview.local == 1 && !current.is_empty() {
+            overview.merged = Some(0);
+        } else if let Some(head) = head {
             let filter = format!("--merged={head}");
             overview.merged = self
                 .query(&["for-each-ref", &filter, "--format=%(refname)", "refs/heads"])
@@ -447,6 +495,7 @@ mod tests {
         fs::write(repo.join("app.ts"), "first\n").unwrap();
         git(&["add", "app.ts"]);
         git(&["commit", "-qm", "Initial file"]);
+        assert_eq!(read().branches.merged, Some(0));
         git(&["branch", "base"]);
         git(&["config", "branch.main.remote", "."]);
         git(&["config", "branch.main.merge", "refs/heads/base"]);
@@ -502,7 +551,24 @@ mod tests {
         )
         .unwrap();
 
-        let overview = read();
+        let parts = std::sync::Mutex::new(Vec::new());
+        let overview = proof
+            .prepare_repository_overview(&workspace.id)
+            .unwrap()
+            .run_with_progress(&day_starts, |part| parts.lock().unwrap().push(part))
+            .unwrap();
+        let parts = parts.into_inner().unwrap();
+        assert_eq!(parts.len(), 5);
+        let mut merged = serde_json::Map::new();
+        for part in parts {
+            assert_eq!(part["head"], overview.head.as_deref().unwrap());
+            assert_eq!(part["branch"], "main");
+            merged.extend(part.as_object().unwrap().clone());
+        }
+        assert_eq!(
+            serde_json::Value::Object(merged),
+            serde_json::json!(overview)
+        );
         assert_eq!(overview.branch.as_deref(), Some("main"));
         assert!(overview
             .recent
@@ -538,5 +604,16 @@ mod tests {
         assert_eq!(overview.branches.merged, Some(1));
         assert_eq!(overview.branches.upstream.as_deref(), Some("base"));
         assert_eq!(overview.branches.distance, Some([1, 0]));
+
+        // 即便已有卡片返回，中途切换分支也不能将这批统计确认为有效快照。
+        let changed = proof
+            .prepare_repository_overview(&workspace.id)
+            .unwrap()
+            .run_with_progress(&day_starts, |part| {
+                if part.get("branches").is_some() {
+                    git(&["switch", "-q", "base"]);
+                }
+            });
+        assert_eq!(changed.err().unwrap().code, "STALE_CONTENT");
     }
 }

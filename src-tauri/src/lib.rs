@@ -120,6 +120,7 @@ async fn proof_command(
     #[cfg(unix)] observer: tauri::State<'_, observer::ObserverState>,
     command: String,
     args: serde_json::Value,
+    overview_progress: Option<tauri::ipc::JavaScriptChannelId>,
 ) -> Result<serde_json::Value, Error> {
     let app = window.app_handle().clone();
     let owner = window.label().to_owned();
@@ -147,6 +148,31 @@ async fn proof_command(
     let observer = observer.inner.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let work = || {
+            if command == "repository_overview" {
+                let channel = overview_progress.map(|id| id.channel_on(window.as_ref().clone()));
+                let epoch = request_epoch.ok_or_else(|| {
+                    Error::new(
+                        "DATA_SESSION_REQUIRED",
+                        "请重新载入 Proof 后重试。",
+                        "Missing renderer data generation",
+                    )
+                })?;
+                let days: Vec<u64> = serde_json::from_value(args["dayStarts"].clone())?;
+                let workspace_id = args["workspaceId"].as_str().ok_or_else(|| {
+                    Error::new("INVALID_REQUEST", "请求字段缺失。", "workspaceId")
+                })?;
+                let read = session(&core, epoch)?.prepare_repository_overview(workspace_id)?;
+                let overview = read.run_with_progress(&days, |part| {
+                    // 通道只绑定发起请求的窗口，过期数据会话不能继续推送。
+                    if let Some(channel) = &channel {
+                        if session(&core, epoch).is_ok() {
+                            let _ = channel.send(part);
+                        }
+                    }
+                })?;
+                drop(session(&core, epoch)?);
+                return serde_json::to_value(overview).map_err(Error::from);
+            }
             if ocr_reviews::handles(&command) {
                 return ocr_reviews::dispatch(&app, &core, &command, args);
             }
@@ -300,14 +326,6 @@ fn dispatch_with_progress(
             "Missing renderer data generation",
         )
     })?;
-    if command == "repository_overview" {
-        let day_starts: Vec<u64> = serde_json::from_value(args["dayStarts"].clone())?;
-        let read = session(core, data_epoch)?
-            .prepare_repository_overview(string(&args, "workspaceId")?)?;
-        let overview = read.run(&day_starts)?;
-        drop(session(core, data_epoch)?);
-        return serde_json::to_value(overview).map_err(Error::from);
-    }
     if command == "history_auto_fetch" {
         let job =
             session(core, data_epoch)?.prepare_history_fetch(string(&args, "workspaceId")?)?;

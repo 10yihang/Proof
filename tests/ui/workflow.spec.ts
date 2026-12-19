@@ -5057,6 +5057,27 @@ test("Overview loads repository statistics on demand and opens the intended Diff
     w.__TAURI_INTERNALS__.invoke = async (name: string, payload: any) => {
       if (payload?.command === "repository_overview") {
         ++w.overviewHistoryReads;
+        const channel = payload.overviewProgress;
+        const {
+          head,
+          branch,
+          recent,
+          branches,
+          extensions,
+          activity,
+          contributors,
+        } = overviewData;
+        channel.onmessage({ head, branch, recent, branches });
+        channel.onmessage({ head: "other-head", branch, recent: [] });
+        w.lateOverview = () => channel.onmessage({ head, branch, recent: [] });
+        await new Promise<void>((resolve) => {
+          w.continueOverview = resolve;
+        });
+        channel.onmessage({ head, branch, extensions });
+        channel.onmessage({ head, branch, activity, contributors });
+        await new Promise<void>((resolve) => {
+          w.finishOverview = resolve;
+        });
         return overviewData;
       }
       return original(name, payload);
@@ -5077,7 +5098,23 @@ test("Overview loads repository statistics on demand and opens the intended Diff
   );
   await expect(panel).toContainText("4 项变更尚未读取");
   await expect(panel.getByText("所有分支", { exact: true })).toBeVisible();
+  await expect(panel.locator(".ov-commit")).toHaveCount(4);
+  await expect(panel.locator(".ov-churn .ov-skeleton")).toBeVisible();
+  await expect(panel.locator(".ov-heatmap .ov-skeleton")).toBeVisible();
+  const recentTop = () =>
+    panel.locator(".ov-recent").evaluate((el) => el.offsetTop);
+  const initialTop = await recentTop();
+  await changes.click();
+  await expect(panel).toBeHidden();
+  await page.evaluate(() => (window as any).continueOverview());
+  await overview.click();
   await expect(panel.locator(".ov-heat-foot")).toContainText("1,351");
+  await expect(panel.locator(".ov-churn .ov-skeleton")).toBeVisible();
+  await page.evaluate(() => (window as any).finishOverview());
+  await expect(panel.locator(".ov-grid")).toHaveAttribute("aria-busy", "false");
+  await page.evaluate(() => (window as any).lateOverview());
+  expect(await recentTop()).toBe(initialTop);
+  await expect(panel.locator(".ov-commit")).toHaveCount(4);
   await expect(panel.locator(".ov-ranking")).toContainText("Branch author");
   await expect(panel.locator(".ov-heat-cells li")).toHaveCount(371);
   await expect(panel.locator(".ov-language-list")).toContainText("TypeScript");

@@ -337,6 +337,22 @@
   outline-offset: 1px;
 }
 
+/* 上方卡片陆续返回时，不把已经可以点击的最近提交向下推。 */
+.ov-contributors .ov-empty,
+.ov-languages .ov-empty,
+.ov-heatmap .ov-empty {
+  min-height: 131px;
+}
+.ov-branches .ov-empty {
+  min-height: 103px;
+}
+.ov-churn .ov-empty {
+  min-height: 119px;
+}
+.ov-recent .ov-empty {
+  min-height: 126px;
+}
+
 .ov-contribution-body,
 .ov-language-body {
   display: grid;
@@ -1004,8 +1020,21 @@
     margin-bottom: 5px;
   }
   .ov-contribution-body,
-  .ov-language-body {
+  .ov-contributors .ov-empty {
+    min-height: 105px;
+  }
+  .ov-language-body,
+  .ov-languages .ov-empty {
     min-height: 96px;
+  }
+  .ov-heatmap .ov-empty {
+    min-height: 104px;
+  }
+  .ov-churn .ov-empty {
+    min-height: 99px;
+  }
+  .ov-recent .ov-empty {
+    min-height: 108px;
   }
   .ov-trend-chart {
     height: 50px;

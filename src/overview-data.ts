@@ -85,7 +85,7 @@ export function rangeBuckets(now: Date, range: OverviewRange) {
 type CountedPeriod = { from: Date; to: Date; count: number };
 
 export function contributors(
-  overview: RepositoryOverview,
+  overview: Pick<RepositoryOverview, "activity" | "contributors">,
   now: Date,
   range: OverviewRange,
 ) {

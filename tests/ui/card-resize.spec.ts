@@ -60,8 +60,15 @@ async function fixture(page: Page) {
     rejectPending(new Error(`Fixture exited ${code}`)),
   );
   createInterface({ input: child.stdout }).on("line", (line) => {
-    const response = JSON.parse(line),
-      request = pending.shift();
+    const response = JSON.parse(line);
+    if (response.overviewProgress) {
+      void page.evaluate(
+        (part) => (window as any).overviewChannel.onmessage(part),
+        response.overviewProgress,
+      );
+      return;
+    }
+    const request = pending.shift();
     if (response.error) request?.reject(response.error);
     else request?.resolve(response.value);
   });
@@ -108,6 +115,10 @@ async function fixture(page: Page) {
           return Promise.resolve(crypto.randomUUID());
         if (name === "cancel_read_request") return Promise.resolve(true);
         if (name === "watch_workspace") return Promise.resolve(false);
+        if (payload.overviewProgress) {
+          (window as any).overviewChannel = payload.overviewProgress;
+          payload.args.stream = true;
+        }
         return (window as any).cardResizeInvoke(payload.command, payload.args);
       },
     };
@@ -501,6 +512,38 @@ test("Card dimensions stay separate between views and repositories", async ({
         ),
       )
       .toBeLessThanOrEqual(3);
+  } finally {
+    f.close();
+  }
+});
+
+test("首次打开总览优先请求统计，并继续刷新工作区", async ({ page }) => {
+  const f = await fixture(page);
+  try {
+    await f.open("Commit");
+    await expect(page.locator(".commit-workspace")).toBeVisible();
+    await expect
+      .poll(() => f.calls.filter((c) => c.command === "changes").length)
+      .toBeGreaterThan(1);
+    await f.invoke("preferences", {});
+    await page.route("**/WorkspaceOverview.tsx*", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      await route.continue();
+    });
+    const start = f.calls.length;
+    await page.locator('[data-workspace-view="overview"]').click();
+    await expect(page.locator(".ov-commit").first()).toBeVisible();
+    await expect
+      .poll(() =>
+        f.calls
+          .slice(start)
+          .map((call) => call.command)
+          .filter(
+            (name) => name === "changes" || name === "repository_overview",
+          )
+          .slice(0, 2),
+      )
+      .toEqual(["repository_overview", "changes"]);
   } finally {
     f.close();
   }

@@ -631,7 +631,7 @@ impl Git {
 
 /// Overlap two independent reads, and always join before returning either result.
 /// Callers keep identity checks, mutations and before/after guards sequential.
-fn read_pair<A: Send, B>(
+pub(crate) fn read_pair<A: Send, B>(
     first: impl FnOnce() -> Result<A> + Send,
     second: impl FnOnce() -> Result<B>,
 ) -> Result<(A, B)> {

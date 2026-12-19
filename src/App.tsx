@@ -746,6 +746,7 @@ export default function App({
   const pendingRead = useRef<{ intent: string; quiet: boolean } | null>(null);
   const [refreshError, setRefreshError] = useState<ProofError | null>(null);
   const pollRef = useRef<() => void>(() => {});
+  const refreshWorkspace = useCallback(() => pollRef.current(), []);
   useEffect(() => {
     if (
       !active ||
@@ -835,8 +836,7 @@ export default function App({
     };
   }, [changes?.workspace.id, demo, preferences.gitPath, active]);
   useEffect(() => {
-    if (active && (tab === "overview" || tab === "changes" || tab === "commit"))
-      pollRef.current();
+    if (active && (tab === "changes" || tab === "commit")) pollRef.current();
   }, [active, tab, changes?.workspace.id]);
 
   // False means the current selection still needs a read. Cancellation and
@@ -2361,6 +2361,7 @@ export default function App({
                     <WorkspaceOverview
                       key={changes.workspace.id}
                       active={active && tab === "overview"}
+                      refreshWorkspace={refreshWorkspace}
                       changes={changes}
                       demo={demo}
                       historyRevision={gitActions.graphRevision}

@@ -1,6 +1,7 @@
+import type { RepositoryOverview } from "./overview-data";
 import type { AiActivity } from "./ai-progress";
 import { t } from "./i18n";
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen, emit } from "@tauri-apps/api/event";
 import { useEffect, useMemo } from "react";
 import { LatestReadRequest, readCancelled } from "./read-request";
@@ -126,6 +127,7 @@ export async function request<T>(
   command: string,
   args: Record<string, unknown> = {},
   generation: number = rendererGeneration,
+  onOverview?: (part: Partial<T>) => void,
 ): Promise<T> {
   if (!isDesktop)
     throw {
@@ -140,6 +142,17 @@ export async function request<T>(
     const value = await invoke<T>("proof_command", {
       command,
       args: { ...args, _dataEpoch: session.epoch },
+      ...(onOverview
+        ? {
+            overviewProgress: new Channel<Partial<T>>((part) => {
+              if (
+                generation === rendererGeneration &&
+                session.epoch === liveSession?.epoch
+              )
+                onOverview(part);
+            }),
+          }
+        : {}),
     });
     if (command === "delete_local_data") {
       const deletion = value as DataDeletionResult;
@@ -201,6 +214,22 @@ export function useRequest() {
     const generation = rendererGeneration;
     return <T>(command: string, args: Record<string, unknown> = {}) =>
       request<T>(command, args, generation);
+  }, []);
+}
+export function useOverviewRequest() {
+  return useMemo(() => {
+    const generation = rendererGeneration;
+    return (
+      workspaceId: string,
+      dayStarts: number[],
+      publish: (part: Partial<RepositoryOverview>) => void,
+    ) =>
+      request<RepositoryOverview>(
+        "repository_overview",
+        { workspaceId, dayStarts },
+        generation,
+        publish,
+      );
   }, []);
 }
 type ReadCommand =

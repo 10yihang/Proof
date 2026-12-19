@@ -176,9 +176,15 @@ fn dispatch(proof: &mut Proof, command: &str, a: &Value) -> Result<Value, Error>
         "observer_file_context" => json!(proof.observer_file_context(s("workspaceId"), s("path"))?),
         "repository_overview" => {
             let days: Vec<u64> = serde_json::from_value(a["dayStarts"].clone())?;
-            json!(proof
-                .prepare_repository_overview(s("workspaceId"))?
-                .run(&days)?)
+            let read = proof.prepare_repository_overview(s("workspaceId"))?;
+            if a["stream"] == true {
+                json!(read.run_with_progress(&days, |part| {
+                    println!("{}", json!({"overviewProgress":part}));
+                    io::stdout().flush().unwrap();
+                })?)
+            } else {
+                json!(read.run(&days)?)
+            }
         }
         "history_graph_version" => json!(proof.history_graph_version(s("workspaceId"))?),
         "commit_graph" => json!(proof.commit_graph(
