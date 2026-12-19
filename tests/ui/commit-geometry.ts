@@ -2,6 +2,9 @@ import { expect, type Locator, type Page } from "@playwright/test";
 
 export async function containedInViewport(control: Locator) {
   await expect(control).toBeVisible();
+  await expect(
+    control.page().locator(".workspace-content[data-page-sliding]:visible"),
+  ).toHaveCount(0);
   const box = await control.boundingBox();
   expect(box).not.toBeNull();
   const viewport = control.page().viewportSize()!;

@@ -147,7 +147,7 @@ for (const width of [1440, 1024]) {
       const projects = page
         .locator(".project-tabs-row:visible")
         .getByRole("tablist", {
-          name: chinese ? "项目" : "Projects",
+          name: chinese ? "仓库" : "Repositories",
           exact: true,
         });
       await expect(projects).toBeVisible();
