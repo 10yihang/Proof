@@ -384,7 +384,7 @@ impl Default for Preferences {
             wrap_lines: false,
             ignore_whitespace: false,
             show_whitespace: false,
-            context_open: true,
+            context_open: false,
             strict_review: false,
             git_path: "git".into(),
             branch_delimiter: default_branch_delimiter(),

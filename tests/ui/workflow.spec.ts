@@ -3378,6 +3378,7 @@ test("file tree folds and filters paths; workflow fits desktop and narrow panels
   page,
 }) => {
   await openFixture(page);
+  await page.getByRole("button", { name: "文件树视图" }).click();
   await page.getByRole("button", { name: "api 文件夹", exact: true }).click();
   await expect(
     page.locator(".tree-file").filter({ hasText: "response.ts" }),
@@ -4729,6 +4730,7 @@ test("Opened pages share the sidebar list and stay closable in a narrow window",
   const tabList = navigation.getByRole("tablist");
   const history = tabList.getByRole("tab", { name: "History", exact: true });
   const graph = page.getByRole("listbox", { name: "提交列表与分支关系" });
+  await navigation.getByRole("button", { name: "切换到侧边导航" }).click();
   const initialWidth = (await navigation.boundingBox())!.width;
   await history.click();
   await graph.getByRole("option").first().dblclick();
@@ -4741,7 +4743,7 @@ test("Opened pages share the sidebar list and stay closable in a narrow window",
   });
   await expect(firstPage).toHaveAttribute("aria-selected", "true");
   await navigation
-    .getByRole("button", { name: "展开侧边栏", exact: true })
+    .getByRole("button", { name: "切换到顶部导航", exact: true })
     .click();
   const expandedWidth = (await navigation.boundingBox())!.width;
   for (let index = 1; index < 6; index++) {
@@ -4760,7 +4762,7 @@ test("Opened pages share the sidebar list and stay closable in a narrow window",
   const filesBox = (await files.boundingBox())!;
   const firstPageBox = (await firstPage.boundingBox())!;
   expect(firstPageBox.height).toBe(filesBox.height);
-  expect(firstPageBox.x).toBe(filesBox.x);
+  expect(firstPageBox.y).toBe(filesBox.y);
   await files.press("ArrowDown");
   await expect(firstPage).toBeFocused();
   for (const width of [660, 1440, 1024]) {
@@ -4895,9 +4897,9 @@ for (const language of ["zh-CN", "en"] as const) {
     const sidebarState = await navigation.getAttribute("data-sidebar-state");
 
     await expect(header.locator(".history-git-toolbar")).toHaveCount(0);
-    await expect(header.locator(".project-identity > strong")).toHaveText(
-      demoChanges.workspace.name,
-    );
+    await expect(
+      header.locator('.project-tab-button[aria-selected="true"]'),
+    ).toHaveText(demoChanges.workspace.name);
     await expect(header.locator(".branch-picker")).toHaveText("main");
     await expect(header).not.toContainText("证据");
     for (const toggle of [filesToggle, contextToggle]) {
@@ -5127,9 +5129,9 @@ test("Desktop chrome reserves native controls and supports document tab shortcut
     .boundingBox())!;
   expect(projectHeaderBox.height).toBe(48);
   expect(projectTabsBox.height).toBe(32);
-  expect(projectTabsBox.y).toBe(projectHeaderBox.y + projectHeaderBox.height);
+  expect(projectTabsBox.y).toBe(projectHeaderBox.y + 8);
   expect(tabsBox.y).toBeGreaterThanOrEqual(
-    projectTabsBox.y + projectTabsBox.height,
+    projectHeaderBox.y + projectHeaderBox.height,
   );
   expect(toolbarBox.y).toBeGreaterThanOrEqual(projectHeaderBox.y);
   expect(toolbarBox.y + toolbarBox.height).toBeLessThanOrEqual(
@@ -5138,7 +5140,7 @@ test("Desktop chrome reserves native controls and supports document tab shortcut
   await expect(projectHeader.locator(".desktop-toolbar")).toHaveCount(1);
   await expect(navigation.getByRole("tablist")).toHaveAttribute(
     "aria-orientation",
-    "vertical",
+    "horizontal",
   );
   expect(
     (await projectHeader.locator(".brand").boundingBox())!.x,
@@ -5327,7 +5329,9 @@ test("titlebar exposes a central native drag region with one, two and many proje
       await expect(active).toBeInViewport({ ratio: 1 });
       const rowBox = (await projectRow.boundingBox())!;
       expect(rowBox.height).toBe(32);
-      expect(rowBox.width).toBe(width);
+      const branchBox = (await header.locator(".branch-picker").boundingBox())!;
+      expect(rowBox.x + rowBox.width).toBeLessThanOrEqual(branchBox.x);
+      expect(rowBox.y).toBe((await header.boundingBox())!.y + 8);
       await expect(
         page.locator(
           ".project-header:visible button[data-tauri-drag-region], .project-tabs-row:visible button[data-tauri-drag-region]",
@@ -5364,7 +5368,7 @@ test("titlebar exposes a central native drag region with one, two and many proje
   await page
     .locator(".workspace-sidebar:visible")
     .getByRole("button", {
-      name: "收起侧边栏",
+      name: "切换到侧边导航",
       exact: true,
     })
     .click();
@@ -5388,7 +5392,7 @@ test("titlebar exposes a central native drag region with one, two and many proje
   await page
     .locator(".workspace-sidebar:visible")
     .getByRole("button", {
-      name: "展开侧边栏",
+      name: "切换到顶部导航",
       exact: true,
     })
     .click();
@@ -9080,7 +9084,7 @@ test("Diff tabs separate click activation from drag and keyboard ordering", asyn
     to = (await tabs.first().boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
-  await page.mouse.move(from.x + from.width / 2, to.y + to.height / 2, {
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
     steps: 12,
   });
   await page.mouse.up();

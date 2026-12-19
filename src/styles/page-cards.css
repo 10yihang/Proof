@@ -1,9 +1,3 @@
-/* Workspace cards frame whole tools; virtual rows and editor geometry stay intact. */
-.app .workspace-page:is(.history-page, .files-page) {
-  padding: 12px;
-  background: var(--surface);
-}
-
 .app .history-page .repository-view,
 .app .files-page .editor-view {
   gap: 0;
@@ -20,10 +14,10 @@
 .app .files-page :is(.editor-sidebar, .editor-main, .editor-history) {
   min-width: 0;
   min-height: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card, 12px);
+  border: 0;
+  border-radius: 0;
   background: var(--bg);
-  box-shadow: var(--shadow-card);
+  box-shadow: none;
   overflow: hidden;
 }
 
@@ -32,10 +26,10 @@
   width: 100%;
   flex: 1;
   padding: 0 8px;
-  background: var(--surface-sidebar);
+  background: var(--bg);
 }
 .app .files-page .editor-sidebar {
-  background: var(--surface-sidebar);
+  background: var(--bg);
 }
 .app .history-page .repository-nav .sidebar-heading {
   padding-inline: 8px;

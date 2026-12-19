@@ -28,6 +28,13 @@ test("reviewing one of five files keeps the remaining coverage unknown and Next 
 }) => {
   await page.goto("/?demo=1");
   const diff = currentDiff(page);
+  await expect(page.locator("#context-toggle")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  await expect(
+    page.locator("#files-panel .file-list .tree-filename small").first(),
+  ).toHaveText("src/api");
   const coverage = page.locator("#files-panel .file-selection-actions > span");
   await expect(page.locator("#files-panel .review-coverage")).toHaveCount(0);
   await expect(coverage).toHaveText(/5\s*个文件/);

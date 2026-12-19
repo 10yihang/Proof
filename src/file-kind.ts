@@ -91,5 +91,5 @@ export function fileKind(path: string): FileKind {
   // 隐藏文件（.gitignore）整体当作扩展名处理不到，取最后一个点后的部分。
   const dot = name.lastIndexOf(".");
   const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
-  return byExtension[ext] ?? fallback;
+  return Object.hasOwn(byExtension, ext) ? byExtension[ext] : fallback;
 }

@@ -23,12 +23,13 @@ export function treeRows(
   collapsed: Set<string>,
 ): TreeRow[] {
   const rows: TreeRow[] = [];
+  const query = search.toLocaleLowerCase();
   for (const side of ["unstaged", "staged"] as const) {
     if (scope !== "all" && scope !== side) continue;
     const visible = files.filter(
       (file) =>
         file.side === side &&
-        file.path.toLocaleLowerCase().includes(search.toLocaleLowerCase()),
+        (!query || file.path.toLocaleLowerCase().includes(query)),
     );
     const key = `group:${side}`;
     const expanded = !!search || !collapsed.has(key);
@@ -57,7 +58,9 @@ export function treeRows(
         if (mode === "list" || slash < 0) direct.push(file);
         else {
           const name = rest.slice(0, slash);
-          folders.set(name, [...(folders.get(name) ?? []), file]);
+          const folder = folders.get(name);
+          if (folder) folder.push(file);
+          else folders.set(name, [file]);
         }
       }
       for (const [name, files] of [...folders].sort(([a], [b]) =>

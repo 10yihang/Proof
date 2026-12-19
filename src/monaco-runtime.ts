@@ -39,6 +39,9 @@ for (const mode of ["light", "dark"] as const) {
       "editorWhitespace.foreground": mode === "dark" ? "#596679" : "#b4bdcb",
       "editorOverviewRuler.border": "#00000000",
       "scrollbar.shadow": "#00000000",
+      "scrollbarSlider.background": `${colors.gutter}33`,
+      "scrollbarSlider.hoverBackground": `${colors.gutter}66`,
+      "scrollbarSlider.activeBackground": `${colors.gutter}99`,
       focusBorder: "#00000000",
     },
   });

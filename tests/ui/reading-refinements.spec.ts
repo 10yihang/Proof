@@ -109,6 +109,7 @@ test("the current snapshot and verification summary precede collapsed demo activ
   page,
 }) => {
   await page.goto("/?demo=1");
+  await page.getByRole("button", { name: "显示上下文", exact: true }).click();
   const context = page.getByRole("complementary", {
     name: "上下文与证据",
     exact: true,
@@ -174,4 +175,74 @@ test("reading actions fit the minimum desktop window and completed review offers
   await expect(
     diff.getByRole("button", { name: "撤销文件标记", exact: true }),
   ).toBeVisible();
+});
+
+test("变化块菜单展示审查状态，键盘跳转后返回触发按钮", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 });
+  await page.goto("/?demo=1");
+  const jump = page.getByRole("button", { name: "跳转到变化块" });
+  await expect(page.locator(".hunk-header").first()).toBeVisible();
+  const second = page.locator(".hunk-header").nth(1);
+  const before = (await second.boundingBox())!.y;
+  await jump.press("Enter");
+  const target = page.getByRole("menuitem", { name: "第 26 行 未审查" });
+  await expect(target).toBeVisible();
+  await target.press("Enter");
+  await expect(jump).toBeFocused();
+  await expect
+    .poll(async () => (await second.boundingBox())!.y)
+    .toBeLessThan(before);
+  await expect(page.locator(".diff-footer")).toContainText("0/2 已审查");
+});
+
+test("命令搜索保持窗口宽度并支持按文件路径查找", async ({ page }) => {
+  await page.goto("/?demo=1");
+  await expect(page.locator(".diff-file-header")).toContainText("requests.ts");
+  await page.getByRole("button", { name: "打开命令面板" }).click();
+  const palette = page.getByRole("dialog", { name: "命令面板" });
+  await expect(palette.getByRole("option").first()).toContainText(
+    "搜索变化文件",
+  );
+  expect(await palette.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(
+    0,
+  );
+  const input = palette.getByRole("combobox");
+  await input.fill("  REQUESTS.TS  ");
+  await expect(palette.getByRole("option")).toHaveCount(1);
+  await expect(palette.getByRole("option")).toContainText("在外部编辑器打开");
+  await input.fill("no-such-action");
+  await expect(palette).toContainText("没有匹配的命令");
+  await input.fill("设置");
+  await input.press("Enter");
+  await expect(
+    page.getByRole("dialog", { name: "设置", exact: true }),
+  ).toBeVisible();
+});
+
+test("历史比较模块加载期间按快捷键，挂载后仍聚焦文件搜索", async ({ page }) => {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/src/components/HistoryDiff.tsx*", async (route) => {
+    await pending;
+    await route.continue();
+  });
+  try {
+    await page.goto("/?demo=1");
+    await page.getByRole("tab", { name: "History", exact: true }).click();
+    await page.locator(".graph-row").first().dblclick();
+    await expect(
+      page.locator(".diff-tab-page:visible .workspace-pending"),
+    ).toBeVisible();
+    await page.keyboard.press("Meta+p");
+    release();
+    const comparison = page.locator(".diff-tab-page:visible");
+    await expect(comparison.locator(".diff-scroll")).toBeVisible();
+    await expect(
+      comparison.getByRole("textbox", { name: "搜索变化文件" }),
+    ).toBeFocused();
+  } finally {
+    release();
+  }
 });

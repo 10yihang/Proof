@@ -12,6 +12,16 @@ const file = (
   conflicted: false,
 });
 describe("changes tree", () => {
+  it("在大目录折叠时保留批量操作范围，避免逐项复制整个目录", () => {
+    const files = Array.from({ length: 20000 }, (_, i) => file(`src/${i}.ts`));
+    const collapsed = new Set(["folder:unstaged:src"]);
+    const start = performance.now();
+    const rows = treeRows(files, "all", "", "tree", collapsed);
+    const elapsed = performance.now() - start;
+    expect(rows).toHaveLength(3);
+    expect(rows[1].kind !== "file" && rows[1].files.length).toBe(files.length);
+    expect(elapsed).toBeLessThan(150);
+  });
   it("represents nested directories once and keeps the two index sides separate", () => {
     const rows = treeRows(
       [

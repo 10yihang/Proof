@@ -232,6 +232,9 @@
 .file-check[aria-checked="true"] {
   opacity: 1;
 }
+.file-tree-row.file:has(> .history-more-button) .tree-file {
+  padding-right: 52px;
+}
 .file-tree-row:is(.file, .folder) > .row-stage,
 .file-tree-row:is(.file, .folder) > .history-more-button {
   position: absolute;
@@ -310,9 +313,8 @@
   color: var(--accent);
 }
 .file-tree-row .file-status {
-  order: -1;
   flex: 0 0 17px;
-  margin: 0;
+  margin: 0 4px 0 auto;
   text-align: center;
   font-size: 11px;
   font-weight: 600;

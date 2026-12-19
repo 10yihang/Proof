@@ -75,6 +75,7 @@ export function HistoryDiff({
   onOpenWindow,
   onPendingChange,
   reviewRequest,
+  onSearchRequested,
 }: {
   changes: Changes;
   demo: boolean;
@@ -92,6 +93,7 @@ export function HistoryDiff({
   }) => void;
   onPendingChange?: (pending: boolean) => void;
   reviewRequest?: number;
+  onSearchRequested?: () => void;
 }) {
   const fileReader = useReadRequest();
   const comparisonReader = useReadRequest();
@@ -165,23 +167,26 @@ export function HistoryDiff({
         document.querySelector("[role='dialog'][data-open]")
       )
         return;
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "p") {
-        event.preventDefault();
-        setFocused(false);
-        setFilesOpen(true);
-        ai.setView("files");
-        requestAnimationFrame(() =>
-          document.getElementById(`history-file-search-${searchId}`)?.focus(),
-        );
-      } else if (event.key === "Escape") setFocused(false);
+      if (event.key === "Escape") setFocused(false);
     },
     {
       ignoreModifiers: true,
       enableOnFormTags: true,
       enableOnContentEditable: true,
     },
-    [active, searchId],
+    [active],
   );
+  useEffect(() => {
+    if (!onSearchRequested) return;
+    if (!filesVisible || ai.view !== "files") {
+      setFocused(false);
+      setFilesOpen(true);
+      ai.setView("files");
+      return;
+    }
+    document.getElementById(`history-file-search-${searchId}`)?.focus();
+    onSearchRequested();
+  }, [onSearchRequested, filesVisible, ai.view, ai.setView, searchId]);
   const [aiJump, setAiJump] = useState<DiffJump | null>(null);
   const [findingTarget, setFindingTarget] = useState<{
     target: FindingLocationTarget;
@@ -701,7 +706,7 @@ export function HistoryDiff({
               <DiffFilePane
                 ai={ai}
                 token={ai.sourceToken}
-                scopeKey={`${changes.workspace.id}:${ai.sourceToken}`}
+                scopeKey={`${changes.workspace.id}:${selectionKey}:${reversed}`}
                 containerProps={{
                   id: filesId,
                   "aria-label": t("变化文件"),

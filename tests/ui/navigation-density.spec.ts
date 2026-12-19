@@ -18,13 +18,13 @@ async function openHistoryDiff(page: Page, language: "zh-CN" | "en") {
   await expect(page.locator("html")).toHaveAttribute("lang", language);
   const navigation = page.locator(".workspace-sidebar:visible");
   const views = navigation.getByRole("tab");
-  await expect(views).toHaveCount(4);
-  // All four views remain keyboard reachable when narrow layouts show icons.
+  await expect(views).toHaveCount(5);
+  // All five views remain keyboard reachable when narrow layouts show icons.
   await views.first().focus();
-  for (let index = 0; index < 4; index++) {
+  for (let index = 0; index < 5; index++) {
     await expect(views.nth(index)).toBeEnabled();
     await expect(views.nth(index)).toBeFocused();
-    await views.nth(index).press("ArrowDown");
+    await views.nth(index).press("ArrowRight");
   }
   await navigation.getByRole("tab", { name: "History", exact: true }).click();
   await page
@@ -85,7 +85,7 @@ for (const width of [1440, 1024]) {
       const diffTabs = navigation.locator(".diff-tab-item");
       await expect(diffTabs).toHaveCount(1);
       const order = await navigation
-        .locator(".view-tab, .diff-tab-item")
+        .locator(".workspace-tab-list > .view-tab, .diff-tab-item")
         .evaluateAll((nodes) =>
           nodes.map((node) =>
             node.classList.contains("diff-tab-item")
@@ -93,10 +93,10 @@ for (const width of [1440, 1024]) {
               : node.textContent?.trim(),
           ),
         );
-      expect(order.slice(2)).toEqual([
+      expect(order.slice(3)).toEqual([
         "History",
-        "Diff",
         chinese ? "文件" : "Files",
+        "Diff",
       ]);
       await expect(
         page.locator(".project-header:visible .desktop-toolbar"),
@@ -110,27 +110,9 @@ for (const width of [1440, 1024]) {
         await expect(
           header.getByRole("button", { name: action, exact: true }),
         ).toHaveCount(0);
-      const identity = header.locator(".project-identity");
-      await expect(identity.locator("strong")).toHaveText(
-        demoChanges.workspace.name,
-      );
-      const center = await identity.evaluate((element) => {
-        const box = element.getBoundingClientRect();
-        const header = element.closest(".project-header")!;
-        const headerBox = header.getBoundingClientRect();
-        const style = getComputedStyle(header);
-        return {
-          identity: box.x + box.width / 2,
-          header:
-            headerBox.x +
-            (headerBox.width +
-              parseFloat(style.paddingLeft) -
-              parseFloat(style.paddingRight)) /
-              2,
-        };
-      });
-      expect(Math.abs(center.identity - center.header)).toBeLessThan(1);
-
+      await expect(
+        header.locator('.project-tab-button[aria-selected="true"]'),
+      ).toHaveText(demoChanges.workspace.name);
       const projectBar = (await page
         .locator(".project-header:visible")
         .boundingBox())!;
@@ -138,10 +120,7 @@ for (const width of [1440, 1024]) {
         .locator(".desktop-toolbar:visible")
         .boundingBox())!;
       const reader = (await scroll.boundingBox())!;
-      const demoNotice = await page
-        .locator(".demo-notice:visible")
-        .boundingBox();
-      const sourceTop = reader.y - (demoNotice?.height ?? 0);
+      const sourceTop = reader.y;
       expect(projectBar.height).toBe(48);
       expect(toolbar.height).toBeLessThanOrEqual(48);
       expect(toolbar.y).toBeGreaterThanOrEqual(projectBar.y);
@@ -181,19 +160,22 @@ for (const width of [1440, 1024]) {
         .locator(".project-tabs-row:visible")
         .boundingBox())!;
       expect(projectTabsRow.height).toBe(32);
-      expect(projectTabsRow.y).toBe(projectBar.y + projectBar.height);
-      expect(projectTabsRow.width).toBe(width);
+      expect(projectTabsRow.y).toBe(projectBar.y + 8);
+      expect(projectTabsRow.x + projectTabsRow.width).toBeLessThanOrEqual(
+        branchBox.x,
+      );
+      expect(branchBox.x + branchBox.width).toBeLessThanOrEqual(toolbar.x);
       expect(projectsBox.y).toBeGreaterThanOrEqual(projectTabsRow.y);
       expect(projectsBox.y + projectsBox.height).toBeLessThanOrEqual(
-        projectTabsRow.y + projectTabsRow.height,
+        projectBar.y + projectBar.height,
       );
       expect((await navigation.boundingBox())!.y).toBeGreaterThanOrEqual(
-        projectTabsRow.y + projectTabsRow.height,
+        projectBar.y + projectBar.height,
       );
       expect((await navigation.boundingBox())!.width).toBeGreaterThanOrEqual(
         144,
       );
-      expect(sourceTop).toBeLessThanOrEqual(124);
+      expect(sourceTop).toBeLessThanOrEqual(136);
       expect(reader.height).toBeGreaterThanOrEqual(height * 0.55);
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
@@ -284,33 +266,41 @@ for (const width of [1440, 1024]) {
   }
 }
 
-test("sidebar keeps view and Diff labels readable at intermediate widths", async ({
-  page,
-}) => {
+test("顶部导航在中等宽度下完整显示视图和比较标签", async ({ page }) => {
   await page.setViewportSize({ width: 1150, height: 720 });
   const { navigation, panel } = await openHistoryDiff(page, "zh-CN");
-  expect((await navigation.boundingBox())!.width).toBeGreaterThanOrEqual(144);
-  expect((await navigation.boundingBox())!.width).toBeLessThanOrEqual(180);
+  await expect(navigation.locator(".diff-tab-item.active")).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(navigation.getByRole("tablist")).toHaveAttribute(
+    "aria-orientation",
+    "horizontal",
+  );
   await expect(
     panel.getByRole("button", { name: "阅读工具", exact: true }),
   ).toBeVisible();
   await page.setViewportSize({ width: 1100, height: 720 });
-  expect((await navigation.boundingBox())!.width).toBeGreaterThanOrEqual(144);
-  expect((await navigation.boundingBox())!.width).toBeLessThanOrEqual(180);
+  await expect(navigation.locator(".diff-tab-item.active")).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(navigation.getByRole("tablist")).toHaveAttribute(
+    "aria-orientation",
+    "horizontal",
+  );
   await expect(
     panel.getByRole("button", { name: "比较范围", exact: true }),
   ).toBeVisible();
 });
 
 for (const language of ["zh-CN", "en"] as const) {
-  test(`sidebar collapse keeps Diff and view navigation available in ${language}`, async ({
-    page,
-  }) => {
+  test(`切换导航位置保留比较和视图状态 ${language}`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const { panel, scroll, navigation } = await openHistoryDiff(page, language);
     const chinese = language === "zh-CN";
-    const collapseName = chinese ? "收起侧边栏" : "Collapse sidebar";
-    const expandName = chinese ? "展开侧边栏" : "Expand sidebar";
+    const collapseName = chinese
+      ? "切换到侧边导航"
+      : "Switch to side navigation";
+    const expandName = chinese ? "切换到顶部导航" : "Switch to top navigation";
     const history = navigation.getByRole("tab", {
       name: "History",
       exact: true,
@@ -359,7 +349,7 @@ for (const language of ["zh-CN", "en"] as const) {
     await expect(navigation).toHaveAttribute("data-sidebar-state", "collapsed");
     await expect(
       navigation.getByRole("button", { name: expandName, exact: true }),
-    ).toHaveAttribute("aria-expanded", "false");
+    ).toHaveAttribute("aria-pressed", "true");
     expect((await navigation.boundingBox())!.width).toBe(48);
     const collapsedIcons = await navigation
       .locator(".view-tab > svg")
@@ -388,7 +378,7 @@ for (const language of ["zh-CN", "en"] as const) {
           };
         }),
       );
-    expect(collapsedIcons).toHaveLength(4);
+    expect(collapsedIcons).toHaveLength(6);
     for (const icon of collapsedIcons) {
       expect(icon).toMatchObject({
         width: 16,
@@ -403,8 +393,8 @@ for (const language of ["zh-CN", "en"] as const) {
     await expect(activeDiff).toHaveAttribute("aria-label", diffName!);
     await expect(activeDiff).toHaveAttribute("aria-current", "page");
     await expect.poll(() => visibleSourcePosition(scroll)).toEqual(before);
-    expect((await scroll.boundingBox())!.width).toBeGreaterThan(
-      initialReader.width,
+    expect((await scroll.boundingBox())!.height).toBeGreaterThan(
+      initialReader.height,
     );
     if (chinese)
       await page.screenshot({
@@ -413,8 +403,10 @@ for (const language of ["zh-CN", "en"] as const) {
       });
     await history.focus();
     await history.press("ArrowDown");
+    await expect(files).toBeFocused();
+    await files.press("ArrowDown");
     await expect(activeDiff).toBeFocused();
-    await activeDiff.press("ArrowDown");
+    await activeDiff.press("ArrowUp");
     await expect(files).toBeFocused();
     await files.press("Enter");
     await expect(files).toHaveAttribute("aria-current", "page");
@@ -450,13 +442,13 @@ for (const language of ["zh-CN", "en"] as const) {
       .getByRole("button", { name: expandName, exact: true })
       .click();
     await expect(reloaded).toHaveAttribute("data-sidebar-state", "expanded");
-    expect((await reloaded.boundingBox())!.width).toBe(136);
+    expect((await reloaded.boundingBox())!.width).toBe(1024);
     await page.reload();
     await expect(reloaded).toHaveAttribute("data-sidebar-state", "expanded");
-    expect((await reloaded.boundingBox())!.width).toBe(136);
+    expect((await reloaded.boundingBox())!.width).toBe(1024);
     await expect(
       reloaded.getByRole("button", { name: collapseName, exact: true }),
-    ).toHaveAttribute("aria-expanded", "true");
+    ).toHaveAttribute("aria-pressed", "false");
     expect(
       await page.evaluate(() =>
         localStorage.getItem("proof.workspace-sidebar"),

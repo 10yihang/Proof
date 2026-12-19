@@ -1,6 +1,5 @@
 import { CommandList } from "./components/CommandList";
-import proofIcon from "../src-tauri/icons/128x128@2x.png";
-import { APP_VERSION } from "./version";
+import { ProofMark, Welcome } from "./components/Welcome";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Tabs } from "@base-ui/react/tabs";
 import {
@@ -27,7 +26,6 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   ArrowClockwise,
-  ArrowRight,
   Check,
   CircleNotch,
   FolderOpen,
@@ -279,6 +277,10 @@ export default function App({
   const [dialog, setDialog] = useWindowField(windowUI, "dialog");
   const [tab, setTabState] = useWindowField(windowUI, "tab");
   const lastWorkspacePage = useRef<typeof tab>("changes");
+  const [searchTab, setSearchTab] = useState<string | null>(null);
+  useEffect(() => {
+    if (!active || dialog || tab !== searchTab) setSearchTab(null);
+  }, [active, dialog, tab, searchTab]);
   if (tab === "changes" || tab === "commit") lastLocalView.current = tab;
   function setTab(next: typeof tab, nextFile?: ChangedFile) {
     const previous = windowUI.getState().tab;
@@ -343,7 +345,11 @@ export default function App({
     setFocused(false);
     setTab(id);
     requestAnimationFrame(() => {
-      if (windowUI.getState().tab !== id) return;
+      if (
+        windowUI.getState().tab !== id ||
+        document.activeElement?.closest(".history-diff")
+      )
+        return;
       appRoot.current
         ?.querySelector<HTMLButtonElement>(
           '.workspace-sidebar [aria-current="page"]',
@@ -1740,6 +1746,17 @@ export default function App({
         setTerminalOpen(false);
         return;
       }
+      // 比较页按需加载，挂载前的快捷键由工作区接收。
+      if (
+        !dialog &&
+        tab.startsWith("diff:") &&
+        (event.metaKey || event.ctrlKey) &&
+        event.key.toLowerCase() === "p"
+      ) {
+        event.preventDefault();
+        setSearchTab(tab);
+        return;
+      }
       if (editing || busy || (dialog !== null && dialog !== "commands")) return;
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -1756,13 +1773,7 @@ export default function App({
               ".workspace-page:not([hidden]) .graph-search input",
             )
             ?.focus();
-        } else if (tab.startsWith("diff:"))
-          appRoot.current
-            ?.querySelector<HTMLInputElement>(
-              ".diff-tab-page:not([hidden]) .file-search input",
-            )
-            ?.focus();
-        else if (tab === "commit") element("commit-file-search")?.focus();
+        } else if (tab === "commit") element("commit-file-search")?.focus();
         else if (tab === "files")
           appRoot.current
             ?.querySelector<HTMLInputElement>(".editor-file-search input")
@@ -2147,7 +2158,6 @@ export default function App({
           />
         </Button>
       )}
-      {demo && <span className="demo-badge">{t("演示数据")}</span>}
       {changes && (
         <Button
           className="icon-button"
@@ -2213,7 +2223,7 @@ export default function App({
         onClick={openCommands}
       >
         <MagnifyingGlass size={15} />
-        <span>{t("Command")}</span>
+        <span>{t("搜索命令…")}</span>
         <kbd>{t("⌘ K")}</kbd>
       </Button>
       <Button
@@ -2250,14 +2260,15 @@ export default function App({
                 }}
               >
                 <ProofMark />
+                <span>Proof</span>
               </Button>
+              <div className="project-tabs-row" data-tauri-drag-region>
+                {projectTabs}
+              </div>
               <div className="project-drag-space" data-tauri-drag-region />
             </div>
-            <div className="project-identity">
-              <strong title={changes?.workspace.path}>
-                {changes?.workspace.name ?? "Proof"}
-              </strong>
-              {changes ? (
+            {changes && (
+              <div className="project-identity">
                 <BranchPicker
                   key={changes.workspace.id}
                   changes={changes}
@@ -2267,21 +2278,13 @@ export default function App({
                   actions={gitActions}
                   active={active}
                 />
-              ) : (
-                <Button onClick={() => setDialog("open")}>
-                  <FolderOpen size={15} />
-                  {t("打开仓库")}
-                </Button>
-              )}
-            </div>
+              </div>
+            )}
             <div className="project-trailing" data-tauri-drag-region>
               <div className="project-drag-space" data-tauri-drag-region />
               {workspaceToolbar}
             </div>
           </header>
-          <div className="project-tabs-row" data-tauri-drag-region>
-            {projectTabs}
-          </div>
         </>
       )}
       <div className="workspace-body">
@@ -2299,28 +2302,15 @@ export default function App({
             }
           />
         )}
-        <div className="workspace-content">
+        <div
+          className={`workspace-content ${changes && !diffWindow ? "has-repository" : ""}`}
+        >
           {diffWindow && workspaceToolbar}
 
           {changes && !diffWindow && gitActions.feedback}
           {changes && !diffWindow && gitActions.dialog}
           {changes ? (
             <>
-              {demo && (
-                <div className="demo-notice">
-                  <Info size={15} />
-                  {t(
-                    "当前为虚构的 demo-service 界面演示。审查标记仅用于体验，Git 写操作不可用。",
-                  )}
-                  <Button
-                    onClick={() => {
-                      void chooseFolder();
-                    }}
-                  >
-                    {t("打开真实仓库")}
-                  </Button>
-                </div>
-              )}
               {!changes.workspace.trusted && !demo && (
                 <div className="trust-banner">
                   <ShieldCheck size={17} />
@@ -2398,71 +2388,13 @@ export default function App({
             </div>
           )}
           {!changes ? (
-            <main className="welcome">
-              <div className="welcome-main">
-                <ProofMark large />
-                <p className="welcome-kicker">{t("Git, with context.")}</p>
-                <h1>{t("打开仓库，开始工作")}</h1>
-                <p className="welcome-description">
-                  {t("查看 Diff、管理 Branch、提交代码。")}
-                  <br />
-                  {t("按需关联 Agent 的修改记录。")}
-                </p>
-                <Button
-                  className="button primary welcome-open"
-                  onClick={() => {
-                    void chooseFolder();
-                  }}
-                  disabled={busy}
-                >
-                  <FolderOpen size={19} />
-                  {t("打开本地仓库")}
-                </Button>
-                <Button className="demo-link" onClick={startDemo}>
-                  {t("体验演示 Worktree ")}
-                  <ArrowRight size={15} />
-                </Button>
-                <div className="welcome-principles">
-                  <span>
-                    <Check size={14} />
-                    {t("无需账号")}
-                  </span>
-                  <span>
-                    <Check size={14} />
-                    {t("本地优先")}
-                  </span>
-                  <span>
-                    <Check size={14} />
-                    {t("人工决定")}
-                  </span>
-                </div>
-              </div>
-              {recent.length > 0 && (
-                <div className="recent-projects">
-                  <h2>{t("最近打开")}</h2>
-                  {recent.map((w) => (
-                    <Button
-                      key={w.id}
-                      onClick={() => {
-                        void openWorkspace(w.path);
-                      }}
-                    >
-                      <FolderOpen size={18} />
-                      <span>
-                        <strong>{w.name}</strong>
-                        <small>{w.path}</small>
-                      </span>
-                      <ArrowRight size={15} />
-                    </Button>
-                  ))}
-                </div>
-              )}
-              <footer className="welcome-footer">
-                {t("Proof ")}
-                <span>{t("本地代码审查工作台")}</span>
-                <span className="version">{APP_VERSION}</span>
-              </footer>
-            </main>
+            <Welcome
+              recent={recent}
+              busy={busy}
+              chooseFolder={chooseFolder}
+              openWorkspace={openWorkspace}
+              startDemo={startDemo}
+            />
           ) : (
             <>
               {!diffWindow &&
@@ -2510,6 +2442,14 @@ export default function App({
                       }
                     >
                       <HistoryDiff
+                        onSearchRequested={
+                          searchTab === item.id &&
+                          active &&
+                          !dialog &&
+                          tab === item.id
+                            ? () => setSearchTab(null)
+                            : undefined
+                        }
                         panelLayout={repositoryLayout}
                         onOpenWindow={
                           demo || diffWindow
@@ -2673,7 +2613,6 @@ export default function App({
                   sidebarId={
                     tab === "commit" ? "commit-files-pane" : "files-panel"
                   }
-                  gutterSize={12}
                   contextDocked={tab !== "commit" && contextOpen && !narrow}
                   onChange={(partial) => {
                     void repositoryLayout.update(partial);
@@ -3433,28 +3372,48 @@ export default function App({
           )}
           {changes && (
             <div className="workspace-statusbar">
-              <span className="workspace-path" title={changes.workspace.path}>
-                {changes.workspace.path}
-              </span>
-              <span>
-                <GitBranch size={12} />
-                {changes.branch ?? "Detached HEAD"}
-              </span>
-              <span
-                className="live-status"
-                title={
-                  refreshError ? uiMessage(refreshError.message) : undefined
-                }
-              >
-                <span
-                  className={`status-dot ${refreshError ? "neutral" : ""}`}
-                />
-                {diffWindow && initialComparison
-                  ? t("Snapshot")
-                  : refreshError
-                    ? t("正在重试刷新")
-                    : t("Live")}
-              </span>
+              {demo && (
+                <div className="demo-notice">
+                  <Info size={15} />
+                  {t("演示仓库 · 审查标记仅用于体验，Git 写入已禁用。")}
+                  <Button
+                    onClick={() => {
+                      void chooseFolder();
+                    }}
+                  >
+                    {t("打开真实仓库")}
+                  </Button>
+                </div>
+              )}
+              {!demo && (
+                <>
+                  <span
+                    className="workspace-path"
+                    title={changes.workspace.path}
+                  >
+                    {changes.workspace.path}
+                  </span>
+                  <span>
+                    <GitBranch size={12} />
+                    {changes.branch ?? "Detached HEAD"}
+                  </span>
+                  <span
+                    className="live-status"
+                    title={
+                      refreshError ? uiMessage(refreshError.message) : undefined
+                    }
+                  >
+                    <span
+                      className={`status-dot ${refreshError ? "neutral" : ""}`}
+                    />
+                    {diffWindow && initialComparison
+                      ? t("Snapshot")
+                      : refreshError
+                        ? t("正在重试刷新")
+                        : t("Live")}
+                  </span>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -3516,11 +3475,47 @@ export default function App({
       {active && dialog === "commands" && (
         <Modal
           title={t("命令面板")}
+          className="command-palette"
           onClose={() => setDialog(null)}
           animate={false}
         >
           <CommandList
             actions={[
+              {
+                label: t("搜索变化文件"),
+                icon: <MagnifyingGlass size={19} />,
+                run: () => {
+                  setDialog(null);
+                  showFileSearch();
+                },
+                disabled: !changes,
+              },
+              {
+                label: t("刷新 Worktree"),
+                icon: <ArrowClockwise size={19} />,
+                run: () => {
+                  setDialog(null);
+                  void refresh();
+                },
+                disabled: !changes,
+              },
+              {
+                label: t("打开 Commit"),
+                icon: <GitCommit size={19} />,
+                run: () => {
+                  setDialog(null);
+                  showCommit();
+                },
+                disabled: !changes,
+              },
+              {
+                label: t("打开本地仓库"),
+                icon: <FolderOpen size={19} />,
+                run: () => {
+                  setDialog(null);
+                  void chooseFolder();
+                },
+              },
               ...(["fetch", "pull", "push"] as const).map((kind) => ({
                 label: { fetch: "Fetch", pull: "Pull", push: "Push" }[kind],
                 icon: <ArrowClockwise size={19} />,
@@ -3564,41 +3559,6 @@ export default function App({
                   setDialog(null);
                   gitActions.manageStashes();
                 },
-              },
-              {
-                label: t("打开本地仓库"),
-                icon: <FolderOpen size={19} />,
-                run: () => {
-                  setDialog(null);
-                  void chooseFolder();
-                },
-              },
-              {
-                label: t("搜索变化文件"),
-                icon: <MagnifyingGlass size={19} />,
-                run: () => {
-                  setDialog(null);
-                  showFileSearch();
-                },
-                disabled: !changes,
-              },
-              {
-                label: t("刷新 Worktree"),
-                icon: <ArrowClockwise size={19} />,
-                run: () => {
-                  setDialog(null);
-                  void refresh();
-                },
-                disabled: !changes,
-              },
-              {
-                label: t("打开 Commit"),
-                icon: <GitCommit size={19} />,
-                run: () => {
-                  setDialog(null);
-                  showCommit();
-                },
-                disabled: !changes,
               },
               {
                 label: t("提交预览"),
@@ -3652,19 +3612,5 @@ export default function App({
     <CardLayoutContext.Provider value={repositoryLayout}>
       {appContent}
     </CardLayoutContext.Provider>
-  );
-}
-
-export function ProofMark({ large = false }: { large?: boolean }) {
-  return (
-    <img
-      className={`proof-mark ${large ? "large" : ""}`}
-      width={large ? 58 : 27}
-      height={large ? 58 : 27}
-      src={proofIcon}
-      alt=""
-      aria-hidden="true"
-      draggable={false}
-    />
   );
 }

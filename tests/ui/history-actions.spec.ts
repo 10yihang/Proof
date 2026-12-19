@@ -405,9 +405,7 @@ test("Workspace density: selecting files keeps the tree anchored", async ({
   }
 });
 
-test("Workspace density: repository controls and tabs share one stable row", async ({
-  page,
-}) => {
+test("仓库工具和顶部导航各占一行，窄窗口仍可切换视图", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const f = await fixture(page);
   try {
@@ -415,16 +413,11 @@ test("Workspace density: repository controls and tabs share one stable row", asy
     await f.open(false);
     const header = (await page.locator(".app-header").boundingBox())!;
     const tabs = (await page.locator(".workspace-tabs").boundingBox())!;
-    expect(tabs.y).toBeGreaterThanOrEqual(header.y);
-    expect(tabs.y + tabs.height).toBeLessThanOrEqual(header.y + header.height);
+    expect(tabs.y).toBeGreaterThanOrEqual(header.y + header.height);
+    expect(tabs.height).toBe(42);
     for (const width of [1024, 760]) {
       await page.setViewportSize({ width, height: 820 });
-      for (const name of [
-        /Local changes/,
-        /^Commit/,
-        /^History$/,
-        /^Branches$/,
-      ])
+      for (const name of [/Local changes/, /^Commit/, /^History$/, /^Files$/])
         await expect(page.getByRole("tab", { name })).toBeInViewport();
       expect(
         await page.evaluate(
@@ -508,7 +501,7 @@ test("Workspace density: Branch labels and their Commit row share the same Git m
   }
 });
 
-test("Workspace density: Commit shows files, message and the same live Diff together", async ({
+test("Commit 在同一阅读区显示已暂存内容，并可查看未暂存候选文件", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -591,18 +584,24 @@ test("Workspace density: Commit shows files, message and the same live Diff toge
       await expect(page.locator(".diff-scroll")).toContainText("onError");
       await page.screenshot({ path: join(shots, `local-${theme}.png`) });
       await page.evaluate(() => {
-        (window as any).sharedDiffNode = document.querySelector(
-          ".center-panel .diff-panel",
-        );
+        (window as any).sharedReader = document.querySelector(".center-panel");
       });
       await page.getByRole("tab", { name: /^Commit/ }).click();
       await expect(page.locator(".commit-workspace")).toBeVisible();
+      await expect(page.locator(".diff-scroll")).toContainText("1800");
+      const commit = page.locator(".commit-workspace");
+      await commit
+        .getByRole("button", { name: "Unstaged", exact: true })
+        .click();
+      await commit
+        .getByRole("button", { name: "connection.ts M", exact: true })
+        .click();
       await expect(page.locator(".diff-scroll")).toContainText("onError");
       expect(
         await page.evaluate(
           () =>
-            (window as any).sharedDiffNode ===
-            document.querySelector(".center-panel .diff-panel"),
+            (window as any).sharedReader ===
+            document.querySelector(".center-panel"),
         ),
       ).toBe(true);
       await page
@@ -610,6 +609,7 @@ test("Workspace density: Commit shows files, message and the same live Diff toge
         .fill("Handle connection errors");
       await expectCommitLayout();
       await page.screenshot({ path: join(shots, `commit-${theme}.png`) });
+      await commit.getByRole("button", { name: "Staged", exact: true }).click();
       await page
         .locator(".commit-workspace")
         .getByRole("button", { name: "token.ts M", exact: true })
@@ -656,11 +656,6 @@ test("Workspace density: Commit shows files, message and the same live Diff toge
     expect(
       f.calls.filter((command) => command === "set_repository_layout"),
     ).toHaveLength(layoutWrites);
-    await page.getByRole("tab", { name: /Local changes/ }).click();
-    await page.getByRole("tab", { name: /^Commit/ }).click();
-    await expect(
-      page.getByLabel("Commit message", { exact: true }),
-    ).toHaveValue("Handle connection errors");
     expect(
       await page.evaluate(
         () =>
@@ -668,6 +663,12 @@ test("Workspace density: Commit shows files, message and the same live Diff toge
           document.querySelector(".center-panel .diff-panel"),
       ),
     ).toBe(true);
+    await page.getByRole("tab", { name: /Local changes/ }).click();
+    await page.getByRole("tab", { name: /^Commit/ }).click();
+    await expect(
+      page.getByLabel("Commit message", { exact: true }),
+    ).toHaveValue("Handle connection errors");
+    await expect(page.locator(".diff-scroll")).toContainText("1800");
     await expectCommitLayout();
     await page.screenshot({ path: join(shots, "commit-narrow.png") });
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -680,7 +681,7 @@ test("Workspace density: Commit shows files, message and the same live Diff toge
     await page
       .locator("#quick-commit-message")
       .fill("fix: release connection on error");
-    await expect(page.locator(".diff-scroll")).toContainText("onError");
+    await expect(page.locator(".diff-scroll")).toContainText("1800");
     await page.screenshot({ path: join(shots, "commit-zh-dark.png") });
   } finally {
     f.close();
@@ -700,8 +701,7 @@ test("Workspace density: combined History menu retains selected Branch compariso
     f.git("switch", "main");
     await f.open();
     await page
-      .locator(".repository-refs .repo-ref")
-      .filter({ hasText: "feature/ui" })
+      .getByTitle("View History for feature/ui", { exact: true })
       .click();
     await page
       .locator(".graph-row")

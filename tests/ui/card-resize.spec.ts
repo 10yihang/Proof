@@ -328,7 +328,8 @@ test("History cards resize on both axes and restore saved intent after reload an
       .poll(async () => Math.abs((await size(details, "height")) - savedHeight))
       .toBeLessThanOrEqual(3);
     const writesBeforeFit = f.writes().length;
-    await page.setViewportSize({ width: 560, height: 720 });
+    // 顶部导航不占横向空间，进一步缩窄窗口以触发临时适配。
+    await page.setViewportSize({ width: 520, height: 720 });
     await expect
       .poll(() => size(sidebar, "width"))
       .toBeLessThan(finalWidth - 10);

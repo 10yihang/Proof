@@ -3,6 +3,7 @@ import { DropdownMenuItem as MenuItem } from "./ui/dropdown-menu";
 import { Input, Button, Select } from "./ui/controls";
 import { uiMessage, t, getLanguage } from "../i18n";
 import {
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -30,7 +31,7 @@ import type {
   CommitGraphPage,
   ProofError,
 } from "../types";
-import { type HistoryComparison } from "./HistoryDiff";
+import type { HistoryComparison } from "./HistoryDiff";
 import { demoGraphPage } from "../graph-demo";
 import {
   GitContextMenu,
@@ -320,29 +321,38 @@ export function CommitHistory({
   const query = search.trim().toLowerCase();
   const matches = useMemo(
     () =>
-      commits.flatMap((commit, index) =>
-        `${commit.subject} ${commit.author} ${commit.oid} ${commit.refs}`
-          .toLowerCase()
-          .includes(query)
-          ? [index]
-          : [],
-      ),
+      !query
+        ? []
+        : commits.flatMap((commit, index) =>
+            `${commit.subject} ${commit.author} ${commit.oid} ${commit.refs}`
+              .toLowerCase()
+              .includes(query)
+              ? [index]
+              : [],
+          ),
     [commits, query],
   );
   const matching = useMemo(() => new Set(matches), [matches]);
+  const pinnedRows = useMemo(
+    () =>
+      [selected, compared].flatMap((entry) => {
+        if (!entry) return [];
+        const index = commits.findIndex((commit) => commit.oid === entry.oid);
+        return index < 0 ? [] : [index];
+      }),
+    [commits, selected, compared],
+  );
   const graphWidth = Math.max(100, graphX(graph.columns) + 8);
   const virtualizer = useVirtualizer({
     count: commits.length,
     getScrollElement: () => scroll.current,
     estimateSize: () => GRAPH_ROW_HEIGHT,
     overscan: 12,
-    getItemKey: (index) => commits[index].oid,
+    getItemKey: useCallback((index: number) => commits[index].oid, [commits]),
     rangeExtractor: (range) => {
       const visible = defaultRangeExtractor(range);
-      for (const entry of [selected, compared]) {
-        const index = commits.findIndex((c) => c.oid === entry?.oid);
-        if (index >= 0 && !visible.includes(index)) visible.push(index);
-      }
+      for (const index of pinnedRows)
+        if (!visible.includes(index)) visible.push(index);
       return visible.sort((a, b) => a - b);
     },
   });

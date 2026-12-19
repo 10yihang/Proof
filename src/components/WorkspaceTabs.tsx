@@ -43,15 +43,9 @@ function getSidebarState() {
   } catch {
     // Keep the control usable when persistence is unavailable.
   }
-  return (
-    preference ??
-    (window.matchMedia("(max-width: 1180px)").matches
-      ? "auto-collapsed"
-      : "auto-expanded")
-  );
+  return preference ?? "expanded";
 }
 function subscribeSidebarState(notify: () => void) {
-  const viewport = window.matchMedia("(max-width: 1180px)");
   const onStorage = (event: StorageEvent) => {
     if (event.key === sidebarStorageKey || event.key === null) {
       fallbackSidebarState =
@@ -63,11 +57,9 @@ function subscribeSidebarState(notify: () => void) {
   };
   window.addEventListener(sidebarChangeEvent, notify);
   window.addEventListener("storage", onStorage);
-  viewport.addEventListener("change", notify);
   return () => {
     window.removeEventListener(sidebarChangeEvent, notify);
     window.removeEventListener("storage", onStorage);
-    viewport.removeEventListener("change", notify);
   };
 }
 function setSidebarState(state: "collapsed" | "expanded") {
@@ -103,14 +95,10 @@ export function WorkspaceTabs({
 }) {
   const listId = useId();
   const root = useRef<HTMLElement>(null);
-  const sidebarState = useSyncExternalStore(
-    subscribeSidebarState,
-    getSidebarState,
-    () => "auto-expanded" as const,
-  );
   const collapsed =
-    sidebarState === "collapsed" || sidebarState === "auto-collapsed";
-  const toggleLabel = t(collapsed ? "展开侧边栏" : "收起侧边栏");
+    useSyncExternalStore(subscribeSidebarState, getSidebarState) ===
+    "collapsed";
+  const toggleLabel = t(collapsed ? "切换到顶部导航" : "切换到侧边导航");
   useLayoutEffect(() => {
     const nav = root.current;
     if (!nav) return;
@@ -124,7 +112,7 @@ export function WorkspaceTabs({
     const observer = new ResizeObserver(reveal);
     observer.observe(nav);
     return () => observer.disconnect();
-  }, [active, comparisons.length]);
+  }, [active, comparisons.length, collapsed]);
   const reduced = useReducedMotion();
   const views = [
     { id: "overview", label: t("总览"), icon: SquaresFour },
@@ -161,7 +149,7 @@ export function WorkspaceTabs({
           className="workspace-tab-list flex min-w-0 flex-1 items-stretch"
           activateOnFocus={false}
           aria-label={t("Worktree")}
-          aria-orientation="vertical"
+          aria-orientation={collapsed ? "vertical" : "horizontal"}
           onKeyDownCapture={(event) => {
             if (
               event.nativeEvent.isComposing ||
@@ -169,7 +157,14 @@ export function WorkspaceTabs({
               event.metaKey ||
               event.ctrlKey ||
               event.altKey ||
-              !["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)
+              ![
+                "ArrowUp",
+                "ArrowDown",
+                "ArrowLeft",
+                "ArrowRight",
+                "Home",
+                "End",
+              ].includes(event.key)
             )
               return;
             event.preventDefault();
@@ -192,7 +187,9 @@ export function WorkspaceTabs({
                 : event.key === "End"
                   ? tabs.length - 1
                   : (index +
-                      (event.key === "ArrowDown" ? 1 : -1) +
+                      (["ArrowDown", "ArrowRight"].includes(event.key)
+                        ? 1
+                        : -1) +
                       tabs.length) %
                     tabs.length;
             const target = tabs[next];
@@ -240,13 +237,12 @@ export function WorkspaceTabs({
       <Button
         className="workspace-sidebar-toggle"
         aria-label={toggleLabel}
-        aria-expanded={!collapsed}
+        aria-pressed={collapsed}
         aria-controls={listId}
         title={toggleLabel}
         onClick={() => setSidebarState(collapsed ? "expanded" : "collapsed")}
       >
         <SidebarSimple size={15} aria-hidden="true" />
-        <span className="workspace-sidebar-toggle-label">{toggleLabel}</span>
       </Button>
     </nav>
   );

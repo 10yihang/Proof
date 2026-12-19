@@ -316,7 +316,7 @@ export const defaultPreferences: Preferences = {
   wrapLines: false,
   ignoreWhitespace: false,
   showWhitespace: false,
-  contextOpen: true,
+  contextOpen: false,
   strictReview: false,
   gitPath: "git",
   branchDelimiter: "/",

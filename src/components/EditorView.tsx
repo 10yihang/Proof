@@ -149,7 +149,7 @@ export function EditorView({
     count: rows.length,
     getScrollElement: () => listParent.current,
     estimateSize: () => 26,
-    getItemKey: (index) => rows[index].key,
+    getItemKey: useCallback((index: number) => rows[index].key, [rows]),
     overscan: 16,
   });
 

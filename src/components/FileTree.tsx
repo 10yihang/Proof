@@ -1,13 +1,18 @@
 import { Button, Input } from "./ui/controls";
 import { t } from "../i18n";
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+} from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   CaretDown,
   CaretRight,
   Check,
-  FileCode,
-  FileText,
   Folder,
   FolderOpen,
   MagnifyingGlass,
@@ -17,6 +22,7 @@ import {
   Minus,
   ArrowRight,
 } from "@phosphor-icons/react";
+import { fileKind } from "../file-kind";
 import { fileKey } from "../types";
 import type { ChangedFile, FileDiff, Side } from "../types";
 import { treeRows, type TreeRow } from "../file-tree";
@@ -70,7 +76,8 @@ export function FileTree({
   const parent = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<"tree" | "list">(() => {
     try {
-      return clientStorage.readFileView() === "list" ? "list" : "tree";
+      const saved = clientStorage.readFileView();
+      return saved === "tree" || (!saved && readOnly) ? "tree" : "list";
     } catch {
       return "tree";
     }
@@ -84,26 +91,26 @@ export function FileTree({
     x: number;
     y: number;
   } | null>(null);
+  const selectedFiles = useMemo(
+    () =>
+      checked.size ? files.filter((file) => checked.has(fileKey(file))) : [],
+    [files, checked],
+  );
   useEffect(() => {
-    setChecked(
-      (previous) =>
-        new Set(
-          [...previous].filter((key) =>
-            files.some((file) => fileKey(file) === key),
-          ),
-        ),
-    );
-  }, [files]);
+    if (checked.size !== selectedFiles.length)
+      setChecked(new Set(selectedFiles.map(fileKey)));
+  }, [checked, selectedFiles]);
   const rows = useMemo(
     () =>
       treeRows(files, readOnly ? "unstaged" : scope, search, mode, collapsed),
     [files, scope, search, mode, collapsed, readOnly],
   );
+  const detailed = mode === "list" && !readOnly;
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => parent.current,
-    estimateSize: (i) => (rows[i].kind === "group" ? 36 : 32),
-    getItemKey: (i) => rows[i].key,
+    estimateSize: (i) => (rows[i].kind === "group" ? 40 : detailed ? 56 : 32),
+    getItemKey: useCallback((index: number) => rows[index].key, [rows]),
     overscan: 14,
   });
   function toggle(key: string) {
@@ -122,7 +129,6 @@ export function FileTree({
       /* View remains usable for this session. */
     }
   }
-  const selectedFiles = files.filter((file) => checked.has(fileKey(file)));
   const operations = {
     disabled,
     readOnly,
@@ -253,7 +259,7 @@ export function FileTree({
         </div>
       )}
       <div
-        className="file-tree"
+        className={`file-tree ${detailed ? "file-list" : ""}`}
         ref={parent}
         role="tree"
         aria-label={t("变化文件树")}
@@ -314,6 +320,7 @@ export function FileTree({
           {virtualizer.getVirtualItems().map((item) => {
             const row = rows[item.index],
               file = row.kind === "file" ? row.file : null;
+            const kind = file && fileKind(file.path);
             const reviewed =
               file &&
               loaded[fileKey(file)]?.hunks.every(
@@ -342,11 +349,11 @@ export function FileTree({
                 style={{
                   position: "absolute",
                   top: 0,
-                  width: "max-content",
+                  width: detailed ? "100%" : "max-content",
                   minWidth: "100%",
                   transform: `translateY(${item.start}px)`,
                   height: item.size,
-                  paddingLeft: 8 + (row.depth - 1) * 20,
+                  paddingLeft: detailed && file ? 26 : 8 + (row.depth - 1) * 16,
                 }}
               >
                 {row.kind === "file" ? (
@@ -373,6 +380,7 @@ export function FileTree({
                     )}
                     <Button
                       className="tree-file"
+                      aria-description={detailed ? row.file.path : undefined}
                       tabIndex={-1}
                       onClick={(event) => selectFile(row.file, event)}
                       title={
@@ -381,15 +389,27 @@ export function FileTree({
                           : `${row.file.path}\n${row.side === "staged" ? t("HEAD → Index") : t("Index → Worktree")}`
                       }
                     >
-                      {row.file.path.endsWith(".md") ? (
-                        <FileText size={15} />
-                      ) : (
-                        <FileCode size={15} />
+                      {kind && (
+                        <kind.Icon
+                          size={detailed ? 21 : 15}
+                          className={kind.className}
+                          weight="duotone"
+                        />
                       )}
                       <span className="tree-filename">
-                        {mode === "list"
+                        {mode === "list" && !detailed
                           ? row.file.path
                           : row.file.path.split("/").pop()}
+                        {detailed && (
+                          <small aria-hidden="true">
+                            {row.file.path.includes("/")
+                              ? row.file.path.slice(
+                                  0,
+                                  row.file.path.lastIndexOf("/"),
+                                )
+                              : "./"}
+                          </small>
+                        )}
                       </span>
                       {reviewed && <Check size={12} className="review-check" />}
                       {!!findings && (

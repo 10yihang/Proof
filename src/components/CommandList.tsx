@@ -11,14 +11,16 @@ interface Command {
 }
 export function CommandList({ actions }: { actions: Command[] }) {
   const [query, setQuery] = useState("");
-  const filtered = actions.filter((action) =>
-    `${action.label} ${action.detail ?? ""}`
-      .toLowerCase()
-      .includes(query.toLowerCase()),
-  );
+  const term = query.trim().toLowerCase();
+  const filtered = actions
+    .filter((action) =>
+      `${action.label} ${action.detail ?? ""}`.toLowerCase().includes(term),
+    )
+    .sort((a, b) => Number(!!a.disabled) - Number(!!b.disabled));
   return (
     <Combobox.Root<Command>
       items={filtered}
+      filter={null}
       itemToStringLabel={(action) => action.label}
       value={null}
       onValueChange={(action) => {
@@ -30,26 +32,23 @@ export function CommandList({ actions }: { actions: Command[] }) {
       inline
       autoHighlight
     >
-      <div className="command-search mb-3 flex h-9 items-center gap-2 rounded-md border border-border px-3">
-        <MagnifyingGlass size={16} className="text-muted-foreground" />
+      <div className="command-search">
+        <MagnifyingGlass size={19} className="text-muted-foreground" />
         <Combobox.Input
           autoFocus
           data-autofocus
           aria-label={t("搜索命令")}
           placeholder={t("搜索命令…")}
-          className="min-w-0 flex-1 bg-transparent text-[13px] outline-none"
+          className="min-w-0 flex-1 bg-transparent text-[15px] outline-none"
         />
       </div>
-      <Combobox.List
-        className="proof-command-list max-h-80 overflow-auto"
-        aria-label={t("可用命令")}
-      >
+      <Combobox.List className="proof-command-list" aria-label={t("可用命令")}>
         {(action: Command) => (
           <Combobox.Item
             key={action.label}
             value={action}
             disabled={action.disabled}
-            className="flex min-h-10 cursor-default items-center gap-3 rounded-md px-3 py-2 text-[12px] outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:opacity-40"
+            className="command-option"
           >
             {action.icon}
             <span>{action.label}</span>
@@ -64,9 +63,20 @@ export function CommandList({ actions }: { actions: Command[] }) {
           </Combobox.Item>
         )}
       </Combobox.List>
-      <Combobox.Empty className="py-6 text-center text-[12px] text-muted-foreground">
-        {t("没有匹配的命令")}
+      <Combobox.Empty>
+        <div className="grid h-[min(360px,55vh)] place-items-center text-[13px] text-muted-foreground">
+          {t("没有匹配的命令")}
+        </div>
       </Combobox.Empty>
+      <footer className="command-hints">
+        <kbd>↑</kbd>
+        <kbd>↓</kbd>
+        {t("切换命令")}
+        <kbd>↵</kbd>
+        {t("运行命令")}
+        <kbd>Esc</kbd>
+        {t("关闭")}
+      </footer>
     </Combobox.Root>
   );
 }

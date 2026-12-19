@@ -192,9 +192,6 @@
   .app.layout-enabled .workspace-picker {
     max-width: 145px;
   }
-  .app.layout-enabled .demo-badge {
-    display: none;
-  }
   .app.layout-enabled .demo-notice {
     font-size: 10px;
     padding: 6px 12px;

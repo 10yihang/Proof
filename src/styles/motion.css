@@ -145,14 +145,6 @@
   position: relative;
   z-index: 1;
 }
-.grouping-toolbar [data-slot="segmented"] {
-  --segment-active-bg: var(--bg);
-  --segment-active-shadow: 0 1px 3px #00000012;
-}
-.inspector-tabs[data-slot="segmented"] {
-  --segment-active-bg: var(--accent-soft);
-}
-
 /* Commit selection and keyboard navigation are frequent reading actions. */
 .graph-node-halo,
 .graph-detail {

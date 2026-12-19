@@ -8,6 +8,13 @@ import { idleReaderBytes, idleReaders } from "../idle-readers";
 import { type ReadingRow } from "../diff-reading";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Button, Input } from "./ui/controls";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "./ui/dropdown-menu";
+import { fileKind } from "../file-kind";
 import { t, uiMessage } from "../i18n";
 import {
   annotationsForDiff,
@@ -18,6 +25,7 @@ import { InlineReview } from "./InlineReview";
 import { hunkSyntax, type SyntaxSpan } from "../syntax";
 import type { AiController, DiffJump } from "../ai";
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -55,6 +63,7 @@ import type {
   DiffLine,
   FileDiff,
   Preferences,
+  ReviewState,
 } from "../types";
 import { asError } from "../api";
 import { CodeText } from "./CodeText";
@@ -140,6 +149,7 @@ export function DiffView({
     [search, setSearch] = useState(""),
     [searchOpen, setSearchOpen] = useState(false);
   const [activeHunk, setActiveHunk] = useState(0);
+  const [showHunks, setShowHunks] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [context, setContext] = useState<DiffContext | null>(null);
   const [contextBusy, setContextBusy] = useState(false);
@@ -297,7 +307,10 @@ export function DiffView({
           ? 36
           : preferences.fontSize + 13,
     overscan: 25,
-    getItemKey: (index) => rows[index].key,
+    getItemKey: useCallback(
+      (index: number) => rows[index].key,
+      [rows, preferences.fontSize],
+    ),
     measureElement: (element) => {
       const key = element.getAttribute("data-row-key") ?? "";
       const measured = element.getBoundingClientRect().height;
@@ -747,6 +760,7 @@ export function DiffView({
       if (generation === contextSequence.current) setContextBusy(false);
     }
   }
+  const kind = fileKind(diff.path);
   const reviewed = diff.hunks.filter(
     (h) => h.reviewState === "reviewed",
   ).length;
@@ -761,6 +775,13 @@ export function DiffView({
       ),
       "start",
     );
+  }
+  function reviewLabel(state: ReviewState) {
+    return state === "reviewed"
+      ? t("已审查")
+      : state === "needs_review"
+        ? t("待复核")
+        : t("未审查");
   }
   function renderBlock(row: ReadingRow) {
     if (row.kind === "header")
@@ -807,11 +828,7 @@ export function DiffView({
           {!comparison && (
             <>
               <span className="hunk-state">
-                {row.hunk.reviewState === "reviewed"
-                  ? t("已审查")
-                  : row.hunk.reviewState === "needs_review"
-                    ? t("待复核")
-                    : t("未审查")}
+                {reviewLabel(row.hunk.reviewState)}
               </span>
               <Button
                 className="hunk-stage"
@@ -913,17 +930,18 @@ export function DiffView({
       <div className="diff-topbar">
         <header className="diff-file-header">
           <div className="file-title">
-            <Code size={20} />
-            <div>
-              <strong title={diff.path}>{diff.path.split("/").pop()}</strong>
-              <span
-                title={
-                  diff.oldPath ? `${diff.oldPath} → ${diff.path}` : diff.path
-                }
-              >
+            <kind.Icon size={17} weight="duotone" className={kind.className} />
+            <div
+              className="file-path"
+              title={
+                diff.oldPath ? `${diff.oldPath} → ${diff.path}` : diff.path
+              }
+            >
+              <span>
                 {diff.oldPath ? `${diff.oldPath} → ` : ""}
-                {diff.path}
+                {diff.path.slice(0, diff.path.lastIndexOf("/") + 1)}
               </span>
+              <strong title={diff.path}>{diff.path.split("/").pop()}</strong>
             </div>
           </div>
           <div className="diff-tally">
@@ -1645,16 +1663,46 @@ export function DiffView({
           >
             <CaretDown size={15} />
           </Button>
-          <span>
-            {diff.hunks.length} {t(" 个变化块")}
-          </span>
+          <DropdownMenu open={showHunks} onOpenChange={setShowHunks}>
+            <DropdownMenuTrigger
+              className="hunk-jump"
+              disabled={raw || !diff.hunks.length}
+              aria-label={t("跳转到变化块")}
+            >
+              {diff.hunks.length} {t(" 个变化块")}
+              <CaretDown size={12} aria-hidden="true" />
+            </DropdownMenuTrigger>
+            {showHunks && (
+              <DropdownMenuContent
+                side="top"
+                className="hunk-jump-menu"
+                aria-label={t("跳转到变化块")}
+              >
+                {diff.hunks.map((hunk, index) => (
+                  <DropdownMenuItem key={hunk.id} onClick={() => goHunk(index)}>
+                    {hunk.reviewState === "reviewed" ? (
+                      <Check weight="bold" />
+                    ) : hunk.reviewState === "needs_review" ? (
+                      <ArrowCounterClockwise />
+                    ) : (
+                      <Circle />
+                    )}
+                    {hunk.lines.length
+                      ? t("第 {v0} 行", { v0: hunk.newStart || hunk.oldStart })
+                      : t("文件属性与内容变化")}
+                    <small>{reviewLabel(hunk.reviewState)}</small>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            )}
+          </DropdownMenu>
         </div>
         <div className="toolbar-spacer" />
         <span>
           {reviewed}/{diff.hunks.length} {t(" 已审查")}
         </span>
         <Button
-          className={`button compact ${reviewed === diff.hunks.length && onNextReview ? "subtle" : ""}`}
+          className={`button compact ${reviewed === diff.hunks.length ? "subtle" : "primary"}`}
           disabled={
             pending || (hiddenLines > 0 && reviewed !== diff.hunks.length)
           }

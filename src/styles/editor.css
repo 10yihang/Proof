@@ -202,7 +202,7 @@
 }
 /* 文件类型图标配色（跟随 VS Code 常见色系）。 */
 .fi-ts {
-  color: #3178c6 !important;
+  color: light-dark(#316cb3, #82b6fa) !important;
 }
 .fi-js {
   color: #c8a415 !important;

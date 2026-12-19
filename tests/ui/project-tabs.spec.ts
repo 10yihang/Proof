@@ -258,6 +258,9 @@ test("same-name projects keep their own view, Commit draft and source position",
       .getByRole("button", { name: "全文", exact: true })
       .click();
     await closeReadingTools(one);
+    await expect
+      .poll(async () => (await editorState(changesDiff))?.modelLines ?? 0)
+      .toBeGreaterThanOrEqual(160);
     await setEditorScroll(changesDiff, { scrollTop: 1800 });
     const readingPosition = await visibleSourcePosition(changesDiff);
     expect(readingPosition).not.toBeNull();
@@ -401,11 +404,13 @@ test("same-name projects keep their own view, Commit draft and source position",
           '.workspace-sidebar .view-tab[aria-selected="true"]',
         );
         const button = await tab.boundingBox();
-        const indicator = await tab
+        const indicator = await two
           .locator(".workspace-tab-indicator")
           .boundingBox();
         return button && indicator
-          ? Math.abs(button.y - indicator.y)
+          ? Math.abs(
+              button.x + button.width / 2 - indicator.x - indicator.width / 2,
+            )
           : Infinity;
       })
       .toBeLessThan(1);
@@ -436,7 +441,9 @@ test("same-name projects keep their own view, Commit draft and source position",
     await expect(settings).toBeHidden();
     await expect.poll(() => visibleSourcePosition(currentDiff)).not.toBeNull();
     await page.mouse.move(1350, 850);
-    const label = two.locator(".workspace-sidebar .view-tab-label").first();
+    const label = two.locator(
+      '[data-workspace-view="changes"] .view-tab-label',
+    );
     await expect(label).toHaveText("Changes");
     expect(
       await label.evaluate(
