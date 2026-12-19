@@ -929,7 +929,7 @@ export function DiffView({
     >
       <div className="diff-topbar">
         <header className="diff-file-header">
-          <div className="file-title">
+          <div className="file-title" key={diff.path}>
             <kind.Icon size={17} weight="duotone" className={kind.className} />
             <div
               className="file-path"

@@ -80,7 +80,14 @@ export function reconcileClientStorage(
   for (const key of Object.keys(storage)) {
     const draft = draftParts(key);
     const view = viewParts(key);
-    if (draft) {
+    const pin = /^proof:pin:v(\d+):(.+)$/.exec(key);
+    if (pin) {
+      if (
+        +pin[1] < session.wipeEpoch ||
+        (+pin[1] === session.wipeEpoch && deleted.has(pin[2]))
+      )
+        storage.removeItem(key);
+    } else if (draft) {
       const generation = draft.wipe;
       if (
         generation < session.wipeEpoch ||
@@ -171,6 +178,22 @@ export function createClientStorage(
       : value;
   };
   return {
+    pinnedIds() {
+      const session = current();
+      const prefix = `proof:pin:v${session.wipeEpoch}:`;
+      return new Set(
+        Object.keys(storage)
+          .filter((key) => key.startsWith(prefix))
+          .map((key) => key.slice(prefix.length)),
+      );
+    },
+    setPinned(id: string, pinned: boolean) {
+      const session = current();
+      if (session.deletedWorkspaceIds.includes(id)) throw outdatedSession();
+      const key = `proof:pin:v${session.wipeEpoch}:${id}`;
+      if (pinned) write(key, "1", session);
+      else storage.removeItem(key);
+    },
     readDraft(id: string) {
       return read(id) ?? "";
     },

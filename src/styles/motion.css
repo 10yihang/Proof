@@ -267,3 +267,42 @@
   )[data-starting-style] {
   opacity: 1;
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .recent-row,
+  .recent-tool,
+  .recent-search,
+  .demo-link,
+  .graph-row {
+    transition:
+      background-color var(--motion-feedback) ease,
+      color var(--motion-feedback) ease,
+      opacity var(--motion-feedback) ease,
+      border-color var(--motion-feedback) ease;
+  }
+  .welcome-main,
+  .recent-projects,
+  .welcome-diff {
+    animation: welcome-reveal var(--motion-popup) var(--ease-out);
+  }
+  .demo-link svg {
+    transition: translate var(--motion-feedback) var(--ease-out);
+  }
+  .demo-link:hover svg {
+    translate: 3px 0;
+  }
+  .diff-file-header .file-title {
+    animation: file-reveal var(--motion-feedback) var(--ease-out);
+  }
+}
+@keyframes welcome-reveal {
+  from {
+    opacity: 0.65;
+    translate: 0 6px;
+  }
+}
+@keyframes file-reveal {
+  from {
+    opacity: 0.5;
+  }
+}

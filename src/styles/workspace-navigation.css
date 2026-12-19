@@ -250,3 +250,61 @@
     border-radius: 0;
   }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-content {
+    --page-offset: 10px 0;
+  }
+  .workspace-content[data-backward] {
+    --page-offset: -10px 0;
+  }
+  .workspace-sidebar.is-collapsed + .workspace-content {
+    --page-offset: 0 8px;
+  }
+  .workspace-sidebar.is-collapsed + .workspace-content[data-backward] {
+    --page-offset: 0 -8px;
+  }
+  .workspace-page:not([hidden]) {
+    animation: workspace-enter var(--motion-feedback) var(--ease-out);
+  }
+  /* Changes 和 Commit 共用一个面板，切换时需要不同的动画名。 */
+  .workspace-page.changes-page:not([hidden]) {
+    animation-name: workspace-enter-local;
+  }
+  .workspace-sidebar.is-collapsed .workspace-tab-list {
+    animation: nav-side var(--motion-popup) var(--ease-out);
+  }
+  .workspace-sidebar.is-expanded .workspace-tab-list {
+    animation: nav-top var(--motion-popup) var(--ease-out);
+  }
+}
+@keyframes workspace-enter {
+  from {
+    translate: var(--page-offset);
+    opacity: 0.82;
+  }
+}
+@keyframes workspace-enter-local {
+  from {
+    translate: var(--page-offset);
+    opacity: 0.82;
+  }
+}
+@keyframes nav-side {
+  from {
+    clip-path: inset(0 0 12%);
+    opacity: 0.6;
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes nav-top {
+  from {
+    clip-path: inset(0 12% 0 0);
+    opacity: 0.6;
+  }
+  to {
+    clip-path: inset(0);
+  }
+}

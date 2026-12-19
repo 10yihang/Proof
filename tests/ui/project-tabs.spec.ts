@@ -24,7 +24,7 @@ test.beforeEach(() => {
 });
 
 /** Two identical repository names, real Git/SQLite, and isolated fixture data. */
-async function projectsFixture(page: Page) {
+async function projectsFixture(page: Page, recent?: string[]) {
   const directory = mkdtempSync(join(tmpdir(), "proof-project-tabs-ui-"));
   const repos = [join(directory, "one/repo"), join(directory, "two/repo")];
   const preserved = repos.map((repo, index) => {
@@ -138,7 +138,13 @@ async function projectsFixture(page: Page) {
         language: "zh-CN",
       },
     });
-    await page.exposeFunction("projectFixtureInvoke", invoke);
+    await page.exposeFunction(
+      "projectFixtureInvoke",
+      (command: string, args: Record<string, unknown>) =>
+        recent && command === "recent_workspaces"
+          ? recent.map((path, i) => ({ ...workspaces[0], id: String(i), path }))
+          : invoke(command, args),
+    );
     await page.exposeFunction(
       "projectFixtureWatch",
       (args: Record<string, unknown>) => {
@@ -645,6 +651,84 @@ test("project switching closes the previous project's Branch popup", async ({
     expect(f.calls.filter((call) => call.command === "switch_branch")).toEqual(
       [],
     );
+    f.assertGitPreserved();
+  } finally {
+    await f.close();
+  }
+});
+
+test("首页长列表仅在右栏滚动，重复路径只显示一次", async ({ page }) => {
+  const paths = Array.from({ length: 36 }, (_, i) => `/example/${i}/repo`);
+  const f = await projectsFixture(page, [...paths, paths[0]]);
+  try {
+    await page.goto("/");
+    const rows = page.locator(".recent-open");
+    await expect(rows.first()).toBeVisible();
+    for (const [width, height] of [
+      [1440, 900],
+      [1024, 640],
+      [800, 640],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await expect(page.locator(".welcome-open")).toBeInViewport({
+        ratio: 1,
+        timeout: 1500,
+      });
+      await expect(rows.first()).toBeInViewport();
+      expect(
+        await rows
+          .first()
+          .evaluate(
+            (row) =>
+              row.closest(".recent-list")!.clientHeight % row.clientHeight,
+          ),
+      ).toBe(0);
+    }
+    const search = page.getByRole("textbox", { name: "搜索仓库" });
+    await search.press("ArrowDown");
+    await expect(rows.first()).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(rows.nth(1)).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
+    await expect(search).toBeFocused();
+    await expect(rows).toHaveCount(paths.length);
+    await rows.last().scrollIntoViewIfNeeded();
+    await expect(page.locator(".welcome-open")).toBeInViewport();
+  } finally {
+    await f.close();
+  }
+});
+
+test("首页可按路径搜索、固定和移除同名仓库，不更改 Git", async ({ page }) => {
+  const f = await projectsFixture(page);
+  try {
+    await page.goto("/");
+    const rows = page.locator(".recent-row");
+    await expect(rows).toHaveCount(2);
+    const second = await rows.last().locator("small").innerText();
+    const search = page.getByRole("textbox", { name: "搜索仓库" });
+    await search.fill("nothing-matches");
+    await expect(page.getByText("没有匹配的仓库")).toBeVisible();
+    await search.fill(second.toUpperCase());
+    await expect(rows).toHaveCount(1);
+    await rows.first().hover();
+    await rows
+      .getByRole("button", { name: "固定仓库 repo", exact: true })
+      .click();
+    await search.press("Escape");
+    await expect(rows.first()).toContainText(second);
+    await page.reload();
+    await expect(rows.first()).toContainText(second);
+    await rows.first().hover();
+    await rows
+      .first()
+      .getByRole("button", { name: "从最近项目移除 repo" })
+      .click();
+    await expect(rows).toHaveCount(1);
+    await page.reload();
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).not.toContainText(second);
     f.assertGitPreserved();
   } finally {
     await f.close();

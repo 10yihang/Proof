@@ -256,6 +256,11 @@ export default function App({
   const pendingPreferences = useRef(new Map<number, Partial<Preferences>>());
   const initialized = useRef(false);
   const [recent, setRecent] = useState<Workspace[]>([]);
+  const projects = useMemo(() => {
+    const byPath = new Map<string, Workspace>();
+    for (const w of recent) if (!byPath.has(w.path)) byPath.set(w.path, w);
+    return [...byPath.values()];
+  }, [recent]);
   const [changes, setChanges] = useState<Changes | null>(null);
   const cache = useRef(new DiffCache());
   const selectedRef = useRef<string | null>(null);
@@ -311,9 +316,20 @@ export default function App({
     if (!active || dialog || tab !== searchTab) setSearchTab(null);
   }, [active, dialog, tab, searchTab]);
   if (tab === "changes" || tab === "commit") lastLocalView.current = tab;
+  const [backward, setBackward] = useState(false);
   function setTab(next: typeof tab, nextFile?: ChangedFile) {
     const previous = windowUI.getState().tab;
     if (next === previous) return;
+    const order = [
+      "overview",
+      "changes",
+      "commit",
+      "repository",
+      "files",
+      ...windowUI.getState().diffTabs.map((item) => item.id),
+    ];
+    const index = order.indexOf(next);
+    setBackward(index >= 0 && index < order.indexOf(previous));
     const repository = current.current;
     if (repository && (previous === "changes" || previous === "commit"))
       localSelections.current[previous] = {
@@ -2217,6 +2233,7 @@ export default function App({
           />
         )}
         <div
+          data-backward={backward || undefined}
           className={`workspace-content ${changes && !diffWindow ? "has-repository" : ""}`}
         >
           {diffWindow && workspaceToolbar}
@@ -2303,7 +2320,25 @@ export default function App({
           )}
           {!changes ? (
             <Welcome
-              recent={recent}
+              recent={projects}
+              onError={(error) => setError(asError(error))}
+              removeRecent={async (path) => {
+                setBusy(true);
+                try {
+                  for (const w of recent) {
+                    if (w.path !== path) continue;
+                    await request("remove_recent_workspace", {
+                      workspaceId: w.id,
+                    });
+                    clientStorage.setPinned(w.id, false);
+                    setRecent((items) =>
+                      items.filter((item) => item.id !== w.id),
+                    );
+                  }
+                } finally {
+                  setBusy(false);
+                }
+              }}
               busy={busy}
               chooseFolder={chooseFolder}
               openWorkspace={openWorkspace}
@@ -3033,7 +3068,7 @@ export default function App({
                   </Button>
                 </div>
                 <div className="dialog-recent">
-                  {recent.map((w) => (
+                  {projects.map((w) => (
                     <Button
                       type="button"
                       key={w.id}

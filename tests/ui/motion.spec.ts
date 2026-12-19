@@ -19,7 +19,7 @@ async function presentation(surface: Locator) {
 }
 
 for (const width of [1440, 1024]) {
-  test(`在 ${width}px 窗口快速切页时，正文保持原位`, async ({ page }) => {
+  test(`在 ${width}px 窗口快速切页时，正文使用短入场动效`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.goto("/?demo=1");
@@ -33,7 +33,12 @@ for (const width of [1440, 1024]) {
       await expect(
         panel.locator(":scope > :not(.workspace-pending)").first(),
       ).toBeVisible();
-      expect(await panel.evaluate((el) => el.getAnimations().length)).toBe(0);
+      await expect(panel).toHaveCSS("animation-name", /^workspace-enter/);
+      await expect(panel).toHaveCSS("animation-duration", "0.12s");
+      await expect(panel).toHaveCSS(
+        "--page-offset",
+        view === "changes" ? "-10px 0" : "10px 0",
+      );
     }
   });
 }

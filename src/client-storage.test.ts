@@ -230,3 +230,22 @@ describe("client deletion across windows", () => {
     expect(storage.getItem("unrelated-key")).toBe("keep");
   });
 });
+
+it("固定仓库仅保存标识，按仓库删除或随清空数据一起移除", () => {
+  const { storage } = storageFixture();
+  let session = { epoch: 1, wipeEpoch: 0, deletedWorkspaceIds: [] as string[] };
+  reconcileClientStorage(session, storage);
+  const client = createClientStorage(() => session, storage);
+  client.setPinned("a", true);
+  client.setPinned("b", true);
+  expect([...client.pinnedIds()]).toEqual(["a", "b"]);
+  session = { epoch: 2, wipeEpoch: 0, deletedWorkspaceIds: ["a"] };
+  reconcileClientStorage(session, storage);
+  expect([...client.pinnedIds()]).toEqual(["b"]);
+  session = { epoch: 3, wipeEpoch: 1, deletedWorkspaceIds: [] };
+  reconcileClientStorage(session, storage);
+  expect([...client.pinnedIds()]).toEqual([]);
+  expect(Object.keys(storage).some((k) => k.startsWith("proof:pin:"))).toBe(
+    false,
+  );
+});

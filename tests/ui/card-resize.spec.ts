@@ -528,7 +528,7 @@ test("真实仓库切换总览、历史和文件时保留已加载内容", async
         await nav.getByRole("tab", { name, exact: true }).click();
         const panel = page.locator(".workspace-page:not([hidden])");
         await expect(panel.locator(selector).first()).toBeVisible();
-        expect(await panel.evaluate((el) => el.getAnimations().length)).toBe(0);
+        await expect(panel).toHaveCSS("animation-duration", "0.12s");
       }
     }
     expect(
