@@ -28,7 +28,7 @@ function Harness() {
     () => {},
   );
   return (
-    <>
+    <div className="app">
       <header style={{ height: 40, display: "flex", gap: 20 }}>
         <button onClick={() => setActive(false)}>Local changes</button>
         <button onClick={() => setActive(true)}>History</button>
@@ -54,7 +54,7 @@ function Harness() {
         <output data-testid="revision">{actions.graphRevision}</output>
       </header>
       <div
-        className="harness-history"
+        className="harness-history workspace-page history-page"
         hidden={!active}
         style={{ height: 800, display: active ? "flex" : "none" }}
       >
@@ -72,7 +72,7 @@ function Harness() {
           onOpenDiff={() => {}}
         />
       </div>
-    </>
+    </div>
   );
 }
 createRoot(document.getElementById("root")!).render(

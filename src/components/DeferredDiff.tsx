@@ -63,6 +63,9 @@ export function DeferredDiff({
                 ? t("包含较长的代码行，点击后加载 Diff。")
                 : t("内容较多，点击后加载 Diff。")}
         </p>
+        {!comparison && (
+          <p>{t("未加载的变化块未计入 Review 进度，暂存不会自动完成审查。")}</p>
+        )}
         {(summary.canLoad || onStage) && (
           <div className="deferred-actions">
             {summary.canLoad && (

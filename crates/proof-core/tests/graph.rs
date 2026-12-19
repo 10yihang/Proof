@@ -494,6 +494,92 @@ fn spec_single_branch_with_1100_commits_is_not_a_1100_tip_repository() {
     );
 }
 
+#[test]
+fn annotated_tag_only_history_and_ambiguous_branch_are_preserved() {
+    let (_temp, mut proof, workspace) = fixture();
+    let repo = Path::new(&workspace.path);
+    let orphan = git(repo, &["rev-parse", "orphan"]);
+    git(
+        repo,
+        &[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=test@example.invalid",
+            "tag",
+            "-a",
+            "main",
+            "-m",
+            "nested",
+            "orphan",
+        ],
+    );
+    git(repo, &["branch", "-D", "orphan"]);
+    let page = proof.commit_graph(&workspace.id, None, 0, "all").unwrap();
+    assert!(page.branches.iter().any(|b| b.name == "main" && b.current));
+    assert!(page
+        .commits
+        .iter()
+        .any(|c| c.oid == orphan && c.refs.contains("tag: main")));
+    assert_eq!(
+        page.graph_version,
+        proof.history_graph_version(&workspace.id).unwrap()
+    );
+    let current = proof
+        .commit_graph(&workspace.id, None, 0, "current")
+        .unwrap();
+    assert!(!current.commits.iter().any(|c| c.oid == orphan));
+}
+
+#[test]
+fn many_distinct_tips_keep_all_branches_and_snapshot_order() {
+    let (_temp, mut proof, workspace) = fixture();
+    let repo = Path::new(&workspace.path);
+    let mut stream = String::new();
+    for i in 1..=1600 {
+        commit(&mut stream, &format!("many/{i}"), i, &[]);
+    }
+    let mut child = Command::new("git")
+        .arg("-C")
+        .arg(repo)
+        .args(["fast-import", "--quiet"])
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(stream.as_bytes())
+        .unwrap();
+    assert!(child.wait().unwrap().success());
+    let expected = git(
+        repo,
+        &[
+            "log",
+            "--topo-order",
+            "--branches",
+            "--remotes",
+            "--tags",
+            "HEAD",
+            "--format=%H",
+        ],
+    );
+    let mut page = proof.commit_graph(&workspace.id, None, 0, "all").unwrap();
+    git(repo, &["branch", "-D", "many/1"]);
+    let mut actual = Vec::new();
+    loop {
+        actual.extend(page.commits.into_iter().map(|c| c.oid));
+        if !page.has_more {
+            break;
+        }
+        page = proof
+            .commit_graph(&workspace.id, Some(&page.snapshot_id), actual.len(), "all")
+            .unwrap();
+    }
+    assert_eq!(actual.join("\n"), expected);
+}
+
 #[cfg(unix)]
 #[test]
 fn standards_review_graph_must_not_execute_repository_signature_program() {

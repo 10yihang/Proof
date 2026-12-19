@@ -459,7 +459,47 @@
 .command-hints kbd:last-child {
   margin-left: auto;
 }
+.proof-git-zone .hunk-header {
+  container: hunk / inline-size;
+}
+@container hunk (max-width: 490px) {
+  .proof-git-zone .hunk-header code {
+    max-width: none;
+    line-height: 16px;
+  }
+  .proof-git-zone .hunk-header code strong {
+    margin-right: 0;
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .is-split .hunk-header .hunk-review-label {
+    display: none;
+  }
+}
+@container hunk (max-width: 360px) {
+  .proof-git-zone .hunk-header .hunk-stage {
+    padding-inline: 5px;
+  }
+  .proof-git-zone .hunk-header .hunk-review {
+    padding-inline: 3px;
+  }
+  .hunk-stage span {
+    display: none;
+  }
+  .hunk-header .hunk-stage {
+    justify-content: center;
+    min-width: 28px;
+    min-height: 28px;
+  }
+}
+.hunk-header code strong {
+  color: var(--text);
+  font-weight: 550;
+  margin-right: 8px;
+}
 .hunk-jump {
+  font-variant-numeric: tabular-nums;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -482,6 +522,10 @@
   gap: 10px;
   min-height: 34px;
   font-size: 13px;
+}
+.hunk-jump-menu [aria-current="location"]:not([data-highlighted]) {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 .hunk-jump-menu small {
   margin-left: auto;

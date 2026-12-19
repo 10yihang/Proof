@@ -8,14 +8,14 @@ use std::{
 const PAGE: usize = 100;
 const CHUNK: usize = 1000;
 const CHUNK_BYTES: usize = 8 * 1024 * 1024;
-const FORMAT: &str = "--format=%H%x00%P%x00%an%x00%aI%x00%s%x00%D";
+const FORMAT: &str = "--format=%H%x00%P%x00%an%x00%aI%x00%s";
 
 pub(crate) struct GraphSnapshot {
     id: String,
     version: String,
     workspace_id: String,
     scope: String,
-    tips: Vec<CommitEntry>,
+    tips: Vec<u8>,
     labels: BTreeMap<String, Vec<String>>,
     branches: Vec<BranchEntry>,
     head: Option<String>,
@@ -79,12 +79,9 @@ impl Proof {
     pub fn history_graph_version(&self, workspace_id: &str) -> Result<String> {
         let workspace = self.store.workspace(workspace_id)?;
         let git = self.git()?;
-        let refs = git.query(
-            &workspace,
-            &["for-each-ref", "--format=%(refname)%00%(objectname)"],
-        )?;
+        let refs = graph_refs(&git, &workspace)?;
         let head = git.head(&workspace)?.unwrap_or_default();
-        let branch = git.branch(&workspace)?.unwrap_or_default();
+        let branch = graph_branch(&git, &workspace)?.unwrap_or_default();
         let shape = shape_from_refs(&workspace, &refs)?;
         Ok(graph_version(&refs, &head, &branch, &shape))
     }
@@ -121,10 +118,7 @@ impl Proof {
                     "First page must start at zero",
                 ));
             }
-            let before = git.query(
-                &workspace,
-                &["for-each-ref", "--format=%(refname)%00%(objectname)"],
-            )?;
+            let before = graph_refs(&git, &workspace)?;
             let shape = shape_from_refs(&workspace, &before)?;
             if shape.rewritten {
                 return Err(Error::new(
@@ -134,79 +128,24 @@ impl Proof {
                 ));
             }
             let head = git.head(&workspace)?;
-            let branch = git.branch(&workspace)?;
-            let selected_ref = if ref_scope {
-                Some(
-                    git::text(
-                        git.query(&workspace, &["show-ref", "--verify", "--hash", scope])
-                            .map_err(|_| {
-                                Error::new(
-                                    "GRAPH_REF_MISSING",
-                                    "所选分支不可读取，请重新选择历史范围。",
-                                    "Selected reference unavailable",
-                                )
-                            })?,
-                    )?
-                    .trim()
-                    .to_owned(),
-                )
-            } else {
-                None
-            };
-            let mut args = vec![
-                "log",
-                "--no-show-signature",
-                "--no-walk=unsorted",
-                "-z",
-                FORMAT,
-            ];
-            if scope == "all" {
-                args.extend(["--branches", "--remotes", "--tags"]);
-            }
-            if object_scope {
-                args.push(scope);
-            } else if let Some(oid) = &selected_ref {
-                args.push(oid);
-            } else if let Some(head) = &head {
-                args.push(head);
-            }
-            args.push("--");
-            let tips = if !object_scope
-                && !ref_scope
-                && (scope == "current" || before.is_empty())
-                && head.is_none()
-            {
-                Vec::new()
-            } else {
-                parse_commits(&git.query(&workspace, &args)?)?
-            };
-            if tips.len() > 1024 {
-                return Err(Error::new(
-                    "GRAPH_TIPS_LIMIT",
-                    "引用过多，请先查看当前分支。",
-                    "More than 1024 graph tips",
-                ));
-            }
-            let branches = git.branches(&workspace)?;
-            let labels = if before.is_empty() && head.is_none() {
-                BTreeMap::new()
-            } else {
-                graph_labels(
-                    &git::text(git.query(&workspace, &["show-ref", "--head", "--dereference"])?)?,
-                    branch.as_deref(),
-                )?
-            };
+            let branch = graph_branch(&git, &workspace)?;
+            let GraphRefs {
+                branches,
+                labels,
+                tips,
+            } = parse_graph_refs(
+                &git::text(before.clone())?,
+                branch.as_deref(),
+                head.as_deref(),
+                scope,
+            )?;
             let shallow =
                 git::text(git.query(&workspace, &["rev-parse", "--is-shallow-repository"])?)?
                     .trim()
                     == "true";
-            if before
-                != git.query(
-                    &workspace,
-                    &["for-each-ref", "--format=%(refname)%00%(objectname)"],
-                )?
+            if before != graph_refs(&git, &workspace)?
                 || head != git.head(&workspace)?
-                || branch != git.branch(&workspace)?
+                || branch != graph_branch(&git, &workspace)?
             {
                 return Err(Error::new(
                     "GRAPH_CHANGED",
@@ -266,21 +205,26 @@ impl Proof {
             let skip = format!("--skip={offset}");
             let read = |count: usize, limit: Option<usize>| {
                 let count = format!("--max-count={count}");
-                let mut args = vec![
+                // 固定快照通过标准输入传递，不受系统命令行长度限制。
+                let mut command = git.command(&workspace)?;
+                command.args([
                     "log",
                     "--no-show-signature",
+                    "--no-decorate",
                     "--topo-order",
                     "-z",
                     &skip,
                     &count,
                     FORMAT,
-                ];
-                args.extend(snapshot.tips.iter().map(|tip| tip.oid.as_str()));
-                args.push("--");
-                match limit {
-                    Some(limit) => git.query_diff(&workspace, &args, limit),
-                    None => git.query(&workspace, &args),
-                }
+                    "--stdin",
+                    "--",
+                ]);
+                let timeout = std::time::Duration::from_secs(20);
+                let input = Some(snapshot.tips.as_slice());
+                crate::process::checked(match limit {
+                    Some(limit) => crate::process::run_diff(command, input, timeout, limit)?,
+                    None => crate::process::run(command, input, timeout)?,
+                })
             };
             let (commits, count) = if snapshot.tips.is_empty() {
                 (Vec::new(), CHUNK + 1)
@@ -386,7 +330,68 @@ impl Proof {
     }
 }
 
-fn graph_labels(text: &str, branch: Option<&str>) -> Result<BTreeMap<String, Vec<String>>> {
+// --short 遇到同名标签会返回 heads/main，不能用于标识当前分支。
+fn graph_branch(git: &git::Git, workspace: &Workspace) -> Result<Option<String>> {
+    let output = git.raw(
+        Path::new(&workspace.path),
+        &["symbolic-ref", "--quiet", "HEAD"],
+    )?;
+    if output.code == 1 {
+        return Ok(None);
+    }
+    let name = git::text(crate::process::checked(output)?)?;
+    let name = name.trim_end();
+    Ok(Some(
+        name.strip_prefix("refs/heads/").unwrap_or(name).into(),
+    ))
+}
+
+// 一次读取同时固定分支、标签和起点；解引用行保留多层附注标签的最终目标。
+fn graph_refs(git: &git::Git, workspace: &Workspace) -> Result<Vec<u8>> {
+    let output = git.raw(
+        Path::new(&workspace.path),
+        &[
+            "--no-replace-objects",
+            "show-ref",
+            "--head",
+            "--dereference",
+        ],
+    )?;
+    if output.code == 1 && output.stdout.is_empty() && output.stderr.is_empty() {
+        return Ok(Vec::new());
+    }
+    crate::process::checked(output)
+}
+
+struct GraphRefs {
+    labels: BTreeMap<String, Vec<String>>,
+    branches: Vec<BranchEntry>,
+    tips: Vec<u8>,
+}
+
+fn parse_graph_refs(
+    text: &str,
+    branch: Option<&str>,
+    head: Option<&str>,
+    scope: &str,
+) -> Result<GraphRefs> {
+    let mut tips = Vec::new();
+    let mut branches = Vec::new();
+    let mut seen = HashSet::new();
+    let mut push = |oid: &str| -> Result<()> {
+        if ![40, 64].contains(&oid.len()) || !oid.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(Error::new(
+                "GRAPH_PARSE",
+                "Git 返回了无效的提交 ID。",
+                "Invalid revision input",
+            ));
+        }
+        if seen.insert(oid.to_owned()) {
+            tips.extend_from_slice(oid.as_bytes());
+            tips.push(b'\n');
+        }
+        Ok(())
+    };
     let mut labels = BTreeMap::<String, Vec<String>>::new();
     for (index, line) in text.lines().enumerate() {
         if index >= 16384 {
@@ -403,21 +408,38 @@ fn graph_labels(text: &str, branch: Option<&str>) -> Result<BTreeMap<String, Vec
                 "Invalid reference record",
             )
         })?;
+        let peeled = name.ends_with("^{}");
         let name = name.strip_suffix("^{}").unwrap_or(name);
         let label = if name == "HEAD" {
             branch
                 .map(|name| format!("HEAD → {name}"))
                 .unwrap_or_else(|| "HEAD".into())
-        } else if let Some(name) = name.strip_prefix("refs/tags/") {
-            format!("tag: {name}")
-        } else if let Some(name) = name
+        } else if let Some(tag) = name.strip_prefix("refs/tags/") {
+            if scope == "all" && !peeled {
+                push(oid)?;
+            }
+            format!("tag: {tag}")
+        } else if let Some(short) = name
             .strip_prefix("refs/heads/")
             .or_else(|| name.strip_prefix("refs/remotes/"))
         {
-            if Some(name) == branch && line.ends_with(&format!("refs/heads/{name}")) {
+            let remote = name.starts_with("refs/remotes/");
+            let current = !remote && branch == Some(short);
+            if !peeled {
+                branches.push(BranchEntry {
+                    name: short.into(),
+                    current,
+                    remote,
+                    oid: oid.into(),
+                });
+                if scope == "all" || scope == name {
+                    push(oid)?;
+                }
+            }
+            if current {
                 continue;
             }
-            name.into()
+            short.into()
         } else {
             continue;
         };
@@ -426,7 +448,27 @@ fn graph_labels(text: &str, branch: Option<&str>) -> Result<BTreeMap<String, Vec
             values.push(label);
         }
     }
-    Ok(labels)
+    match scope {
+        "current" | "all" => {
+            if let Some(oid) = head {
+                push(oid)?;
+            }
+        }
+        name if name.starts_with("refs/") => {}
+        oid => push(oid)?,
+    }
+    if scope.starts_with("refs/") && tips.is_empty() {
+        return Err(Error::new(
+            "GRAPH_REF_MISSING",
+            "所选分支不可读取，请重新选择历史范围。",
+            "Selected reference unavailable",
+        ));
+    }
+    Ok(GraphRefs {
+        labels,
+        branches,
+        tips,
+    })
 }
 
 struct GraphShape {
@@ -439,7 +481,7 @@ fn graph_shape(git: &git::Git, workspace: &Workspace) -> Result<GraphShape> {
         workspace,
         &[
             "for-each-ref",
-            "--format=%(refname)%00%(objectname)",
+            "--format=%(objectname) %(refname)",
             "refs/replace",
         ],
     )?;
@@ -450,7 +492,11 @@ fn graph_shape(git: &git::Git, workspace: &Workspace) -> Result<GraphShape> {
 fn shape_from_refs(workspace: &Workspace, refs: &[u8]) -> Result<GraphShape> {
     let replacements = refs
         .split_inclusive(|b| *b == b'\n')
-        .filter(|row| row.starts_with(b"refs/replace/") || row.starts_with(b"refs/replace\0"))
+        .filter(|row| {
+            row.splitn(2, |b| *b == b' ')
+                .nth(1)
+                .is_some_and(|name| name.starts_with(b"refs/replace/") || name == b"refs/replace\n")
+        })
         .flatten()
         .copied()
         .collect();
@@ -492,11 +538,11 @@ fn shape_changed() -> Error {
 fn parse_commits(bytes: &[u8]) -> Result<Vec<CommitEntry>> {
     let fields: Vec<_> = bytes.split(|byte| *byte == 0).collect();
     let mut commits = Vec::new();
-    for row in fields.chunks(6) {
+    for row in fields.chunks(5) {
         if row.len() == 1 && row[0].is_empty() {
             continue;
         }
-        if row.len() != 6 {
+        if row.len() != 5 {
             return Err(Error::new(
                 "GRAPH_PARSE",
                 "Git 返回的提交数据不完整。",
@@ -520,7 +566,7 @@ fn parse_commits(bytes: &[u8]) -> Result<Vec<CommitEntry>> {
             author: row[2].clone(),
             date: row[3].clone(),
             subject: row[4].clone(),
-            refs: row[5].clone(),
+            refs: String::new(),
             boundary: None,
         });
     }

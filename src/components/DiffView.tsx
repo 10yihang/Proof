@@ -3,7 +3,7 @@ import MonacoDiffSurface, {
   type DiffSurfaceHandle,
   type ReviewWidget,
 } from "./MonacoDiffSurface";
-import { canUseMonaco } from "../monaco-document";
+import { canUseMonaco, rowAtOffset } from "../monaco-document";
 import { idleReaderBytes, idleReaders } from "../idle-readers";
 import { type ReadingRow } from "../diff-reading";
 import { useHotkeys } from "react-hotkeys-hook";
@@ -144,12 +144,27 @@ export function DiffView({
   const editorSurface = useRef<DiffSurfaceHandle>(null);
   const [editorFailure, setEditorFailure] = useState<string | null>(null);
   const [editorReady, setEditorReady] = useState(0);
-  const monaco = canUseMonaco(diff) && editorFailure !== diff.id;
+  const monaco =
+    useMemo(() => canUseMonaco(diff), [diff]) && editorFailure !== diff.id;
   const [raw, setRaw] = useState(false),
     [search, setSearch] = useState(""),
     [searchOpen, setSearchOpen] = useState(false);
   const [activeHunk, setActiveHunk] = useState(0);
   const [showHunks, setShowHunks] = useState(false);
+  const hunkMenu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!showHunks) return;
+    const frame = requestAnimationFrame(() => {
+      const menu = hunkMenu.current;
+      const current = menu?.querySelector<HTMLElement>(
+        '[aria-current="location"]',
+      );
+      if (menu && current)
+        menu.scrollTop =
+          current.offsetTop - (menu.clientHeight - current.offsetHeight) / 2;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [showHunks]);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [context, setContext] = useState<DiffContext | null>(null);
   const [contextBusy, setContextBusy] = useState(false);
@@ -199,6 +214,7 @@ export function DiffView({
   }, [raw]);
   useLayoutEffect(() => {
     ++contextSequence.current;
+    setActiveHunk(0);
     desiredContext.current = anchor.current?.contextRange ?? 3;
     lastContextLines.current =
       anchor.current?.contextLines ??
@@ -215,28 +231,22 @@ export function DiffView({
   }, [diff.id, onCancelContext]);
   const split = preferences.diffMode === "split";
   const displayedContext = context?.snapshotId === diff.id ? context : null;
-  const syntax = useMemo(
-    () =>
-      hunkSyntax(
-        [
-          ...diff.hunks.map((hunk) => ({
-            lines: [
-              ...(displayedContext?.gaps.find(
-                (gap) => gap.beforeHunkId === hunk.id,
-              )?.lines ?? []),
-              ...hunk.lines,
-            ],
-          })),
-          {
-            lines:
-              displayedContext?.gaps.find((gap) => gap.beforeHunkId === null)
-                ?.lines ?? [],
-          },
-        ],
-        diff.path,
-      ),
-    [displayedContext, diff.hunks, diff.path],
-  );
+  const syntax = useMemo(() => {
+    const gaps = new Map(
+      displayedContext?.gaps.map((gap) => [gap.beforeHunkId, gap.lines]),
+    );
+    return hunkSyntax(
+      [
+        ...diff.hunks.map((hunk) => ({
+          lines: gaps.has(hunk.id)
+            ? [...gaps.get(hunk.id)!, ...hunk.lines]
+            : hunk.lines,
+        })),
+        { lines: gaps.get(null) ?? [] },
+      ],
+      diff.path,
+    );
+  }, [displayedContext, diff.hunks, diff.path]);
   const rows = useMemo(
     () =>
       readingRows(
@@ -247,6 +257,17 @@ export function DiffView({
       ),
     [diff, split, preferences.ignoreWhitespace, searchOpen, displayedContext],
   );
+  const hunkRows = useMemo(() => {
+    const headers: number[] = [];
+    rows.forEach((row, index) => {
+      if (row.kind === "header") headers.push(index);
+    });
+    return headers;
+  }, [rows]);
+  function followHunk(row: number) {
+    const next = rowAtOffset(hunkRows, row);
+    if (next !== activeHunk) setActiveHunk(next);
+  }
   const retainedTextBytes = useMemo(() => idleReaderBytes(rows), [rows]);
   const retainWhenHidden =
     !raw && !idleEvicted && retainedTextBytes <= idleReaders.maxReaderBytes;
@@ -285,12 +306,16 @@ export function DiffView({
     () => new Map(diff.hunks.flatMap((hunk) => [...inlineChanges(hunk)])),
     [diff.hunks],
   );
-  const hasLongLines = rows.some(
-    (row) =>
-      row.kind === "line" &&
-      [row.left, row.right].some(
-        (line) => line && line.content.length > 10_000,
+  const hasLongLines = useMemo(
+    () =>
+      rows.some(
+        (row) =>
+          row.kind === "line" &&
+          [row.left, row.right].some(
+            (line) => line && line.content.length > 10_000,
+          ),
       ),
+    [rows],
   );
   const readingLayout = `${split}:${preferences.fontSize}:${preferences.wrapLines}:${preferences.ignoreWhitespace && !searchOpen}:${preferences.showWhitespace}:${displayedContext?.fullFile ? "file" : (displayedContext?.contextLines ?? 3)}:${preferences.wrapLines ? paneSize.width : 0}`;
   const editorDocumentKey = `${diff.id}:${split}:${preferences.ignoreWhitespace && !searchOpen}:${displayedContext?.fullFile ? "file" : (displayedContext?.contextLines ?? 3)}`;
@@ -350,7 +375,8 @@ export function DiffView({
         saved &&
         saved.sourceId === diff.id &&
         saved.contentKey === editorDocumentKey
-      )
+      ) {
+        followHunk(saved.row);
         anchor.current = {
           contextRange: desiredContext.current,
           contextLines: lastContextLines.current,
@@ -366,6 +392,7 @@ export function DiffView({
           layout: saved.layout,
           reader: reader.current,
         };
+      }
       return;
     }
     const viewport = parent.current;
@@ -376,7 +403,8 @@ export function DiffView({
       ...viewport.querySelectorAll<HTMLElement>(".virtual-row"),
     ].find((row) => row.getBoundingClientRect().bottom > viewportTop + 0.5);
     const index = element ? Number(element.dataset.index) : -1;
-    if (element && rows[index])
+    if (element && rows[index]) {
+      followHunk(index);
       anchor.current = {
         contextRange: desiredContext.current,
         contextLines: lastContextLines.current,
@@ -391,6 +419,7 @@ export function DiffView({
         layout: readingLayout,
         reader: reader.current,
       };
+    }
   }
   function scrollToRow(index: number, align: "start" | "center" = "center") {
     if (monaco) editorSurface.current?.scrollToRow(index, align);
@@ -530,7 +559,9 @@ export function DiffView({
   }, [virtualItems]);
   const matches = useMemo(
     () =>
-      rows.flatMap((row, index) => (rowMatches(row, search) ? [index] : [])),
+      search
+        ? rows.flatMap((row, index) => (rowMatches(row, search) ? [index] : []))
+        : [],
     [rows, search],
   );
   const [searchIndex, setSearchIndex] = useState<number | null>(null);
@@ -768,13 +799,8 @@ export function DiffView({
     cancelPositionRestore(true);
     if (!diff.hunks.length || raw) return;
     const next = Math.max(0, Math.min(index, diff.hunks.length - 1));
+    scrollToRow(hunkRows[next], "start");
     setActiveHunk(next);
-    scrollToRow(
-      rows.findIndex(
-        (row) => row.kind === "header" && row.hunk.id === diff.hunks[next].id,
-      ),
-      "start",
-    );
   }
   function reviewLabel(state: ReviewState) {
     return state === "reviewed"
@@ -784,7 +810,8 @@ export function DiffView({
         : t("未审查");
   }
   function renderBlock(row: ReadingRow) {
-    if (row.kind === "header")
+    if (row.kind === "header") {
+      const section = row.hunk.header.match(/^(@@ .*? @@)\s*(.+)$/);
       return (
         <div
           className={`hunk-header ${row.hunk.reviewState === "reviewed" ? "is-reviewed" : ""}`}
@@ -824,7 +851,15 @@ export function DiffView({
             </span>
           </Button>
 
-          <code>{row.hunk.header}</code>
+          <code title={row.hunk.header}>
+            {section ? (
+              <>
+                <strong>{section[2]}</strong> {section[1]}
+              </>
+            ) : (
+              row.hunk.header
+            )}
+          </code>
           {!comparison && (
             <>
               <span className="hunk-state">
@@ -832,12 +867,17 @@ export function DiffView({
               </span>
               <Button
                 className="hunk-stage"
+                aria-label={
+                  diff.side === "staged" ? t("Unstage hunk") : t("Stage hunk")
+                }
                 disabled={
                   pending || !diff.canStageHunks || !row.hunk.lines.length
                 }
                 title={
                   diff.canStageHunks && row.hunk.lines.length > 0
-                    ? t("仅操作此变化块")
+                    ? diff.side === "staged"
+                      ? t("Unstage hunk")
+                      : t("Stage hunk")
                     : t("当前变化不支持 Hunk 操作")
                 }
                 onClick={() => onStage(row.hunk.id)}
@@ -847,7 +887,9 @@ export function DiffView({
                 ) : (
                   <Plus size={13} />
                 )}
-                {diff.side === "staged" ? t("Unstage hunk") : t("Stage hunk")}
+                <span>
+                  {diff.side === "staged" ? t("Unstage hunk") : t("Stage hunk")}
+                </span>
               </Button>
             </>
           )}
@@ -872,6 +914,7 @@ export function DiffView({
           )}
         </div>
       );
+    }
     if (row.kind === "hidden")
       return (
         <div className="hidden-diff-lines">
@@ -1669,17 +1712,25 @@ export function DiffView({
               disabled={raw || !diff.hunks.length}
               aria-label={t("跳转到变化块")}
             >
-              {diff.hunks.length} {t(" 个变化块")}
+              {raw || !diff.hunks.length
+                ? diff.hunks.length
+                : `${activeHunk + 1}/${diff.hunks.length}`}{" "}
+              {t("变化块")}
               <CaretDown size={12} aria-hidden="true" />
             </DropdownMenuTrigger>
             {showHunks && (
               <DropdownMenuContent
                 side="top"
+                ref={hunkMenu}
                 className="hunk-jump-menu"
                 aria-label={t("跳转到变化块")}
               >
                 {diff.hunks.map((hunk, index) => (
-                  <DropdownMenuItem key={hunk.id} onClick={() => goHunk(index)}>
+                  <DropdownMenuItem
+                    key={hunk.id}
+                    aria-current={activeHunk === index ? "location" : undefined}
+                    onClick={() => goHunk(index)}
+                  >
                     {hunk.reviewState === "reviewed" ? (
                       <Check weight="bold" />
                     ) : hunk.reviewState === "needs_review" ? (

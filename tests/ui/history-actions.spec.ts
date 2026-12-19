@@ -1182,9 +1182,7 @@ test("History creates Branch and Tag in English without premature validation err
     await expect(modal).not.toBeVisible();
     expect(f.git("branch", "--show-current")).toBe("main");
     await expect(
-      page
-        .locator(".repository-refs .repo-ref")
-        .filter({ hasText: "feature/created" }),
+      page.getByTitle("View History for feature/created", { exact: true }),
     ).toBeVisible();
     await page
       .getByRole("button", { name: "Selected Commit actions", exact: true })
@@ -1271,9 +1269,7 @@ test("History menus support keyboard, clipboard, real Branch switching and renam
       .click();
     await expect(modal).not.toBeVisible();
     await expect(
-      page
-        .locator(".repository-refs .repo-ref")
-        .filter({ hasText: "feature/renamed" }),
+      page.getByTitle("查看 feature/renamed 的历史", { exact: true }),
     ).toBeVisible();
     expect(f.git("branch", "--show-current")).toBe("feature/renamed");
     await page

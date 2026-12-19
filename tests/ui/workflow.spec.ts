@@ -745,7 +745,9 @@ test("full-file search restores its range after leaving a historical tab", async
   await tab.getByRole("button", { name: "下一个匹配行", exact: true }).click();
   await expect(tab.getByLabel("匹配行数")).toContainText("2/3");
   await navigation.getByRole("tab", { name: "History", exact: true }).click();
-  await expect(tab.locator(".diff-scroll")).not.toContainText(
+  await expect(tab).toBeHidden();
+  // 小文件在隐藏后复用编辑器，不应二次读取相同范围。
+  await expect(tab.locator(".diff-scroll")).toContainText(
     "unchanged searchable tail",
   );
   await page
@@ -762,7 +764,7 @@ test("full-file search restores its range after leaving a historical tab", async
   await expect(
     tab.locator(".view-line:has(.proof-search-match)").first(),
   ).toContainText("unchanged searchable tail");
-  expect(await page.evaluate(() => (window as any).fullContextReads)).toBe(2);
+  expect(await page.evaluate(() => (window as any).fullContextReads)).toBe(1);
 });
 
 for (const route of [
@@ -6716,6 +6718,20 @@ test("AI grouping is explicit, editable and cannot overwrite manual groups", asy
   );
   expect(writes).toHaveLength(0);
 });
+async function checkFindingAndReturn(region: Page | Locator) {
+  const location = region.locator(".finding-location-pane");
+  await expect(
+    location.locator(".finding-location-status.exact"),
+  ).toBeVisible();
+  await expect(
+    location.locator(".finding-location-line-highlight"),
+  ).toHaveCount(2);
+  await location
+    .getByRole("button", { name: "返回 Diff", exact: true })
+    .click();
+  await expect(location).toBeHidden();
+}
+
 test("AI Review returns structured findings, jumps to Diff and expires after file changes", async ({
   page,
 }) => {
@@ -6735,7 +6751,7 @@ test("AI Review returns structured findings, jumps to Diff and expires after fil
   await page
     .getByRole("button", { name: "Missing boundary validation", exact: true })
     .click();
-  await expect(page.locator(".is-finding-target")).toHaveCount(2);
+  await checkFindingAndReturn(page);
   expect(
     await page.evaluate(() =>
       (window as any).fixture.actions.filter(
@@ -6755,7 +6771,7 @@ test("AI Review returns structured findings, jumps to Diff and expires after fil
       name: "Missing boundary validation",
       exact: true,
     }),
-  ).toBeDisabled();
+  ).toBeEnabled();
   const calls = await page.evaluate(() =>
     (window as any).fixture.actions.filter(
       (a: any) => a.command === "run_ai_task",
@@ -8515,9 +8531,7 @@ for (const historical of [false, true]) {
     await region
       .getByRole("button", { name: "Missing boundary validation", exact: true })
       .click();
-    await expect(
-      region.locator(".monaco-editor .is-finding-target"),
-    ).toHaveCount(2);
+    await checkFindingAndReturn(region);
     const bubble = region.locator(".ai-inline-review").first();
     await expect(bubble).toBeVisible();
     await expect(bubble.locator("summary")).toContainText("修改后 3–4");
@@ -8595,14 +8609,10 @@ for (const historical of [false, true]) {
           exact: true,
         })
         .click();
+      await checkFindingAndReturn(region);
       await expect(
         region.locator(
-          '.proof-code-editor[data-code-side="new"] .is-finding-target',
-        ),
-      ).toHaveCount(2);
-      await expect(
-        region.locator(
-          '.proof-code-editor[data-code-side="old"] .is-finding-target',
+          ".proof-code-editor[data-code-side='old'] .ai-inline-review",
         ),
       ).toHaveCount(0);
       await expect(
@@ -9545,3 +9555,63 @@ test("Command palette opens discard recovery points", async ({ page }) => {
     page.getByRole("dialog", { name: "丢弃恢复点", exact: true }),
   ).toBeVisible();
 });
+
+for (const diffMode of ["unified", "split"] as const) {
+  test(`万行 Diff ${diffMode} 滚动后从正在阅读的变化块继续跳转`, async ({
+    page,
+  }) => {
+    await openFixture(page, true, false, { ...defaultPreferences, diffMode });
+    await page.evaluate(() => {
+      const diff = (window as any).fixture.diffs["src/api/response.ts"];
+      diff.hunks = Array.from({ length: 100 }, (_, i) => ({
+        ...diff.hunks[0],
+        id: `block-${i}`,
+        header: `@@ -${i * 20 + 1},10 +${i * 110 + 1},100 @@ section ${i + 1}`,
+        oldStart: i * 20 + 1,
+        newStart: i * 110 + 1,
+        lines: Array.from({ length: 100 }, (_, j) => ({
+          kind: j < 10 ? "context" : "add",
+          content: `const item${i * 100 + j} = ${j};`,
+          oldLine: j < 10 ? i * 20 + j + 1 : null,
+          newLine: i * 110 + j + 1,
+        })),
+      }));
+    });
+    const surface = page.locator(".diff-scroll:visible");
+    const side = diffMode === "split" ? "new" : "unified";
+    await page
+      .getByRole("button", { name: "response.ts M", exact: true })
+      .click();
+    await expect
+      .poll(async () => (await editorState(surface, side))?.modelLines)
+      .toBe(10000);
+    const blockHeight = 100 * (defaultPreferences.fontSize + 13) + 48;
+    if (diffMode === "split") {
+      expect(
+        await surface.locator(".proof-alignment-zone").count(),
+      ).toBeLessThanOrEqual(100);
+    }
+    const top = 50 * blockHeight + 100;
+    await setEditorScroll(surface, { scrollTop: top }, side);
+    if (diffMode === "split")
+      expect((await editorState(surface, "old"))?.top).toBe(top);
+    await expect(page.locator(".hunk-jump:visible")).toContainText("51/100");
+    await page.locator(".hunk-jump:visible").click();
+    await expect(
+      page.locator('.hunk-jump-menu [aria-current="location"]'),
+    ).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Escape");
+    await page
+      .getByRole("button", { name: "下一个变化块", exact: true })
+      .click();
+    await expect
+      .poll(async () => (await editorState(surface, side))?.top)
+      .toBe(51 * blockHeight);
+    await page
+      .getByRole("button", { name: "上一个变化块", exact: true })
+      .click();
+    await expect
+      .poll(async () => (await editorState(surface, side))?.top)
+      .toBe(50 * blockHeight);
+  });
+}

@@ -2,7 +2,8 @@ import { CardSplit } from "./CardSplit";
 import { DropdownMenuItem as MenuItem } from "./ui/dropdown-menu";
 import { Button } from "./ui/controls";
 import { t } from "../i18n";
-import { useEffect, useMemo, useState } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CaretDown,
   CaretRight,
@@ -152,19 +153,12 @@ export function RepositoryView({
     }
     queueMicrotask(() => {
       if (cancelled) return;
-      void Promise.all([
-        request<BranchEntry[]>("branches", {
-          workspaceId: changes.workspace.id,
-        }),
-        request<WorktreeEntry[]>("worktrees", {
-          workspaceId: changes.workspace.id,
-        }),
-      ])
-        .then(([refs, trees]) => {
-          if (!cancelled) {
-            setBranches(refs);
-            setWorktrees(trees);
-          }
+      // 分支由已校验的提交图快照提供，避免辅助请求覆盖它。
+      void request<WorktreeEntry[]>("worktrees", {
+        workspaceId: changes.workspace.id,
+      })
+        .then((trees) => {
+          if (!cancelled) setWorktrees(trees);
         })
         .catch((e) => {
           if (!cancelled) onError(e);
@@ -238,6 +232,44 @@ export function RepositoryView({
     );
   }
 
+  const largeTree = branches.length > 100;
+  const rows = useMemo(() => {
+    const items: Array<
+      | { node: BranchTreeNode; depth: number; key: string }
+      | "local"
+      | "remote"
+      | "all"
+    > = ["local", "all"];
+    function add(nodes: BranchTreeNode[], depth: number, side: string) {
+      for (const node of nodes) {
+        items.push({ node, depth, key: `${side}:${node.path}` });
+        if (largeTree && !node.branch && !collapsedRefs.has(node.path))
+          add(node.children, depth + 1, side);
+      }
+    }
+    add(sidebarTree.local, 0, "local");
+    if (sidebarTree.remote.length) {
+      items.push("remote");
+      add(sidebarTree.remote, 0, "remote");
+    }
+    return items;
+  }, [sidebarTree, largeTree, collapsedRefs]);
+  const refScroll = useRef<HTMLDivElement>(null);
+  const virtual = useVirtualizer({
+    enabled: largeTree && active && section === "history",
+    count: rows.length,
+    getItemKey: useCallback(
+      (index: number) => {
+        const row = rows[index];
+        return typeof row === "string" ? row : row.key;
+      },
+      [rows],
+    ),
+    getScrollElement: () => refScroll.current,
+    estimateSize: () => 30,
+    overscan: 6,
+  });
+
   // Render a folder node (and its children) in the History sidebar tree.
   function renderSidebarNode(
     node: BranchTreeNode,
@@ -270,16 +302,49 @@ export function RepositoryView({
           <span>{node.name}</span>
           <span className="repo-ref-count">{countTreeBranches(node)}</span>
         </button>
-        <div
-          className={`repo-ref-children ${isCollapsed ? "" : "is-open"}`}
-          aria-hidden={isCollapsed}
-        >
-          <div className="repo-ref-children-inner">
-            {node.children.map((child) => renderSidebarNode(child, depth + 1))}
+        {!largeTree && (
+          <div
+            className={`repo-ref-children ${isCollapsed ? "" : "is-open"}`}
+            aria-hidden={isCollapsed}
+          >
+            <div className="repo-ref-children-inner">
+              {node.children.map((child) =>
+                renderSidebarNode(child, depth + 1),
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     );
+  }
+
+  function renderRef(row: (typeof rows)[number]) {
+    if (row === "all")
+      return (
+        <Button
+          key="all"
+          className={`repo-ref ${historyScope === "all" ? "active" : ""}`}
+          onClick={() => {
+            setHistoryScope("all");
+            setHistoryRef(null);
+          }}
+        >
+          <GitBranch size={15} />
+          <span>{t("所有分支")}</span>
+        </Button>
+      );
+    if (row === "local" || row === "remote")
+      return (
+        <div key={row} className="refs-heading">
+          <span>{row === "local" ? t("本地分支") : t("远程引用")}</span>
+          <span>
+            {row === "local"
+              ? branches.filter((branch) => !branch.remote).length
+              : t("本地已知")}
+          </span>
+        </div>
+      );
+    return <div key={row.key}>{renderSidebarNode(row.node, row.depth)}</div>;
   }
 
   return (
@@ -303,34 +368,32 @@ export function RepositoryView({
               <span className="count-badge">{worktrees.length}</span>
             </Button>
             {section === "history" && (
-              <div className="repository-refs">
-                <div className="refs-heading">
-                  <span>{t("本地分支")}</span>
-                  <span>
-                    {branches.filter((branch) => !branch.remote).length}
-                  </span>
-                </div>
-                <Button
-                  className={`repo-ref ${historyScope === "all" ? "active" : ""}`}
-                  onClick={() => {
-                    setHistoryScope("all");
-                    setHistoryRef(null);
-                  }}
-                >
-                  <GitBranch size={15} />
-                  <span>{t("所有分支")}</span>
-                </Button>
-                {sidebarTree.local.map((node) => renderSidebarNode(node, 0))}
-                {sidebarTree.remote.length > 0 && (
-                  <>
-                    <div className="refs-heading">
-                      <span>{t("远程引用")}</span>
-                      <span>{t("本地已知")}</span>
-                    </div>
-                    {sidebarTree.remote.map((node) =>
-                      renderSidebarNode(node, 0),
-                    )}
-                  </>
+              <div className="repository-refs" ref={refScroll}>
+                {largeTree ? (
+                  <div
+                    style={{
+                      height: virtual.getTotalSize(),
+                      position: "relative",
+                    }}
+                  >
+                    {virtual.getVirtualItems().map((item) => (
+                      <div
+                        key={item.key}
+                        data-index={item.index}
+                        ref={virtual.measureElement}
+                        style={{
+                          position: "absolute",
+                          top: 0,
+                          width: "100%",
+                          transform: `translateY(${item.start}px)`,
+                        }}
+                      >
+                        {renderRef(rows[item.index])}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  rows.map(renderRef)
                 )}
               </div>
             )}

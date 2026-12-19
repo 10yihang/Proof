@@ -528,6 +528,23 @@
   border-radius: 6px;
   max-width: calc(100% - 24px);
 }
+/* 快速切换时保留当前代码，慢读取才显示可取消的提示。 */
+@media (prefers-reduced-motion: no-preference) {
+  .updating .diff-loading:not(:focus-within) {
+    animation: diff-read-notice var(--motion-feedback) var(--ease-out) 150ms
+      backwards;
+  }
+  @keyframes diff-read-notice {
+    from {
+      opacity: 0;
+      visibility: hidden;
+    }
+    to {
+      opacity: 1;
+      visibility: visible;
+    }
+  }
+}
 .updating .diff-loading {
   top: 112px;
   right: 12px;

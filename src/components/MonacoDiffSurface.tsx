@@ -136,7 +136,8 @@ export default function MonacoDiffSurface(props: Props) {
     aligning = useRef(false),
     scheduled = useRef(0);
   const [targets, setTargets] = useState<PortalTarget[]>([]);
-  const [visibleRange, setVisibleRange] = useState({ start: 0, end: 40 });
+  const allTargets = useRef<PortalTarget[]>([]);
+  const targetRange = useRef({ first: -1, last: -1 });
   const [loading, setLoading] = useState(true);
   const [menu, setMenu] = useState<{
     x: number;
@@ -218,11 +219,27 @@ export default function MonacoDiffSurface(props: Props) {
         latest.current.rows.length,
         rowAtOffset(starts.current, top + height) + 14,
       );
-    setVisibleRange((previous) =>
-      previous.start === start && previous.end === end
-        ? previous
-        : { start, end },
-    );
+    // 仅在标题或评注进入、离开预渲染区时更新 React，普通行交给 Monaco 滚动。
+    const items = allTargets.current;
+    function lowerBound(row: number) {
+      let lo = 0,
+        hi = items.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (items[mid].row < row) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo;
+    }
+    const first = lowerBound(start),
+      last = lowerBound(end + 1);
+    if (
+      first === targetRange.current.first &&
+      last === targetRange.current.last
+    )
+      return;
+    targetRange.current = { first, last };
+    setTargets(items.slice(first, last));
   }
   useImperativeHandle(props.ref, () => ({
     bookmark,
@@ -281,17 +298,24 @@ export default function MonacoDiffSurface(props: Props) {
     const state = latest.current,
       rs = state.rows,
       lineHeight = state.preferences.fontSize + 13;
+    const sizes = panes.current
+      .map((pane) => pane.editor.getLayoutInfo().width)
+      .join(":");
+    if (!state.preferences.wrapLines && lastSizes.current === sizes) {
+      updateVisible();
+      return;
+    }
     const saved = bookmark();
     const lineHeights = panes.current.map((pane) =>
       rs.map((row, index) => {
         const line = pane.doc.rowLines.get(index);
-        return row.kind === "line" && line !== undefined
-          ? Math.max(
-              lineHeight,
-              pane.editor.getBottomForLineNumber(line) -
-                pane.editor.getTopForLineNumber(line),
-            )
-          : 0;
+        if (row.kind !== "line" || line === undefined) return 0;
+        if (!state.preferences.wrapLines) return lineHeight;
+        return Math.max(
+          lineHeight,
+          pane.editor.getBottomForLineNumber(line) -
+            pane.editor.getTopForLineNumber(line),
+        );
       }),
     );
     const base = rs.map((row, index) =>
@@ -326,17 +350,16 @@ export default function MonacoDiffSurface(props: Props) {
             )
           : 0),
     );
-    const sizes = panes.current
-      .map((pane) => pane.editor.getLayoutInfo().width)
-      .join(":");
     if (
       lastSizes.current === sizes &&
       heights.current.length === next.length &&
       next.every(
         (height, index) => Math.abs(height - heights.current[index]) < eps,
       )
-    )
+    ) {
+      updateVisible();
       return;
+    }
     aligning.current = true;
     lastSizes.current = sizes;
     let cursor = 0;
@@ -401,22 +424,37 @@ export default function MonacoDiffSurface(props: Props) {
               contentKey: state.contentKey,
             });
         }
-        rs.forEach((row, index) => {
-          const line = pane.doc.rowLines.get(index),
-            before = pane.doc.afterLines[index] ?? pane.doc.lines.length;
+        // 连续缺失的单侧行共用一个占位；遇到评注、标题或实际代码就结束。
+        for (let index = 0; index < rs.length; index++) {
+          const row = rs[index],
+            line = pane.doc.rowLines.get(index),
+            before = pane.doc.afterLines[index];
           if (row.kind !== "line" || row.left?.kind === "note")
             add(index, before, base[index], "block");
-          else
+          else if (line === undefined) {
+            const first = index;
+            let height = base[index];
+            while (
+              !state.widgets.has(index) &&
+              !pane.doc.rowLines.has(index + 1)
+            ) {
+              const following = rs[index + 1];
+              if (following?.kind !== "line" || following.left?.kind === "note")
+                break;
+              height += base[++index];
+            }
+            add(first, before, height, undefined, 1);
+          } else
             add(
               index,
-              line ?? before,
+              line,
               base[index] - lineHeights[sideIndex][index],
               undefined,
               1,
             );
           if (state.widgets.has(index))
             add(index, line ?? before, next[index] - base[index], "review", 2);
-        });
+        }
         // An empty Monaco model still has one invisible line. Balance it with
         // a zone in the other pane; never add invented lines to copied text.
         if (
@@ -437,7 +475,8 @@ export default function MonacoDiffSurface(props: Props) {
       contentKey: state.contentKey,
       layout: state.layoutKey,
     };
-    setTargets(nextTargets);
+    allTargets.current = nextTargets.sort((a, b) => a.row - b.row);
+    targetRange.current = { first: -1, last: -1 };
     aligning.current = false;
     if (
       saved &&
@@ -451,43 +490,82 @@ export default function MonacoDiffSurface(props: Props) {
       );
     else updateVisible();
   }
+  const decorated = useRef<Props | null>(null);
   function decorate() {
     if (!latest.current.visible) return;
     const state = latest.current,
       api = runtime.current?.monaco;
     if (!api) return;
+    const previous = decorated.current;
+    if (
+      previous &&
+      previous.search === state.search &&
+      previous.searchRow === state.searchRow &&
+      previous.finding === state.finding &&
+      previous.highlights === state.highlights &&
+      previous.preferences.showWhitespace === state.preferences.showWhitespace
+    )
+      return;
+    const query = state.search.toLowerCase();
     for (const pane of panes.current) {
       const decorations: M.editor.IModelDeltaDecoration[] = [];
       pane.doc.lines.forEach(({ row, source }, index) => {
-        const line = index + 1,
-          end = Math.max(1, pane.model.getLineMaxColumn(line));
+        const line = index + 1;
+        const previousLine = pane.doc.lines[index - 1];
         const targeted =
             (pane.side === "unified" || pane.side === state.finding?.side) &&
             inFindingRange(source, state.finding),
           selected = state.searchRow === row;
-        decorations.push({
-          range: new api.Range(line, 1, line, end),
-          options: {
-            isWholeLine: true,
-            className: [
-              source.kind === "add"
-                ? "proof-added-line"
-                : source.kind === "delete"
-                  ? "proof-deleted-line"
-                  : "",
-              targeted ? "is-finding-target" : "",
-              selected ? "is-search-result" : "",
-            ]
-              .filter(Boolean)
-              .join(" "),
-            glyphMarginClassName:
-              source.kind === "add"
-                ? "proof-added-glyph"
-                : source.kind === "delete"
-                  ? "proof-deleted-glyph"
+        if (
+          source.kind === "context" &&
+          !query &&
+          !selected &&
+          !targeted &&
+          !state.preferences.showWhitespace
+        )
+          return;
+        const end = pane.model.getLineMaxColumn(line);
+        if (
+          source.kind === "add" ||
+          source.kind === "delete" ||
+          selected ||
+          targeted
+        )
+          decorations.push({
+            range: new api.Range(line, 1, line, end),
+            options: {
+              isWholeLine: true,
+              // 仅在每段连续增删的起始行绘制标记，避免逐行绘制整条滚动轨道。
+              overviewRuler:
+                (source.kind === "add" || source.kind === "delete") &&
+                (previousLine?.source.kind !== source.kind ||
+                  previousLine.row !== row - 1)
+                  ? {
+                      color: source.kind === "add" ? "#288755aa" : "#cc465aaa",
+                      darkColor:
+                        source.kind === "add" ? "#70ce98aa" : "#f58193aa",
+                      position: api.editor.OverviewRulerLane.Left,
+                    }
                   : undefined,
-          },
-        });
+              className: [
+                source.kind === "add"
+                  ? "proof-added-line"
+                  : source.kind === "delete"
+                    ? "proof-deleted-line"
+                    : "",
+                targeted ? "is-finding-target" : "",
+                selected ? "is-search-result" : "",
+              ]
+                .filter(Boolean)
+                .join(" "),
+              glyphMarginClassName:
+                source.kind === "add"
+                  ? "proof-added-glyph"
+                  : source.kind === "delete"
+                    ? "proof-deleted-glyph"
+                    : undefined,
+            },
+          });
         for (const range of state.highlights.get(source) ?? [])
           decorations.push({
             range: new api.Range(
@@ -503,9 +581,8 @@ export default function MonacoDiffSurface(props: Props) {
                   : "proof-inline-addition",
             },
           });
-        if (state.search) {
-          const query = state.search.toLowerCase(),
-            text = source.content.toLowerCase();
+        if (query) {
+          const text = source.content.toLowerCase();
           let at = text.indexOf(query),
             count = 0;
           while (at >= 0 && count++ < 100) {
@@ -531,6 +608,7 @@ export default function MonacoDiffSurface(props: Props) {
       });
       pane.decorations.set(decorations);
     }
+    decorated.current = state;
   }
 
   const surfaceMounted =
@@ -585,6 +663,7 @@ export default function MonacoDiffSurface(props: Props) {
       );
       panes.current = [];
       applied.current = null;
+      decorated.current = null;
       starts.current = [];
       modelKey.current = props.contentKey;
       docs.forEach((doc, index) => {
@@ -638,7 +717,8 @@ export default function MonacoDiffSurface(props: Props) {
             hover: { enabled: "off" },
             renderLineHighlight: "none",
             scrollBeyondLastLine: false,
-            overviewRulerLanes: 0,
+            overviewRulerLanes: 2,
+            overviewRulerBorder: false,
             hideCursorInOverviewRuler: true,
             lineNumbers: (n) => sourceLineLabel(doc, n),
             lineNumbersMinChars:
@@ -700,7 +780,7 @@ export default function MonacoDiffSurface(props: Props) {
                   if (other !== pane)
                     other.editor.setScrollTop(event.scrollTop);
               syncing.current = false;
-              updateVisible();
+              if (event.scrollTopChanged) updateVisible();
               latest.current.onScroll();
             }
           }),
@@ -813,6 +893,8 @@ export default function MonacoDiffSurface(props: Props) {
       }
       panes.current = [];
       applied.current = null;
+      decorated.current = null;
+      allTargets.current = [];
       setTargets([]);
     };
   }, [props.contentKey, surfaceMounted, split]);
@@ -973,9 +1055,7 @@ export default function MonacoDiffSurface(props: Props) {
         .filter(
           (target) =>
             target.contentKey === props.contentKey &&
-            target.row < props.rows.length &&
-            target.row >= visibleRange.start &&
-            target.row <= visibleRange.end,
+            target.row < props.rows.length,
         )
         .map((target) =>
           createPortal(

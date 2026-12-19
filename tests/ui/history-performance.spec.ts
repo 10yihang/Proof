@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { chooseOption } from "./controls";
 
-async function open(page: Page, failGraphInitially = false) {
+async function open(page: Page, failGraphInitially = false, many = false) {
   await page.addInitScript((failGraphInitially) => {
     const commits = Array.from({ length: 250 }, (_, i) => ({
       oid: (i + 1).toString(16).padStart(40, "0"),
@@ -11,6 +11,15 @@ async function open(page: Page, failGraphInitially = false) {
       subject: `Commit ${i}`,
       refs: "",
     }));
+    const extra =
+      location.search === "?many"
+        ? Array.from({ length: 1600 }, (_, i) => ({
+            name: `origin/ref-${String(i).padStart(4, "0")}`,
+            oid: `remote-${i}`,
+            remote: true,
+            current: false,
+          }))
+        : [];
     const state = {
       commits,
       head: commits[0].oid,
@@ -65,6 +74,7 @@ async function open(page: Page, failGraphInitially = false) {
             };
           if (command === "branches")
             return [
+              ...extra,
               { name: "main", oid: state.head, current: true, remote: false },
               {
                 name: "feature",
@@ -106,6 +116,7 @@ async function open(page: Page, failGraphInitially = false) {
                 refs: commit.oid === state.tag ? "tag: v-test" : "",
               })),
               branches: [
+                ...extra,
                 { name: "main", oid: state.head, current: true, remote: false },
                 {
                   name: "feature",
@@ -124,7 +135,9 @@ async function open(page: Page, failGraphInitially = false) {
       },
     });
   }, failGraphInitially);
-  await page.goto("/tests/ui/fixtures/history-performance.html");
+  await page.goto(
+    "/tests/ui/fixtures/history-performance.html" + (many ? "?many" : ""),
+  );
   if (!failGraphInitially)
     await expect(page.locator(".graph-row").first()).toBeVisible();
 }
@@ -401,4 +414,14 @@ test("quiet version checks cannot append a page from the superseded snapshot", a
   await expect(page.locator(".graph-row.is-active")).toContainText(
     "Commit 199",
   );
+});
+
+test("大量远程分支仅挂载可见行，滚动后仍能选择末尾分支", async ({ page }) => {
+  await open(page, false, true);
+  const sidebar = page.locator(".repository-refs");
+  await expect(sidebar.getByText("ref-0000", { exact: true })).toBeVisible();
+  expect(await sidebar.locator(".repo-ref-wrap").count()).toBeLessThan(80);
+  await sidebar.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await sidebar.getByText("ref-1599", { exact: true }).click();
+  await expect.poll(() => graphOffsets(page)).toEqual([0, 0]);
 });

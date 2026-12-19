@@ -97,9 +97,16 @@ export function CommitHistory({
     x: number;
     y: number;
   } | null>(null);
-  const menuBranches = menu
-    ? branches.filter((branch) => branch.oid === menu.commit.oid)
-    : [];
+  const byCommit = useMemo(() => {
+    const index = new Map<string, BranchEntry[]>();
+    for (const branch of branches) {
+      const entries = index.get(branch.oid);
+      if (entries) entries.push(branch);
+      else index.set(branch.oid, [branch]);
+    }
+    return index;
+  }, [branches]);
+  const menuBranches = menu ? (byCommit.get(menu.commit.oid) ?? []) : [];
   const menuBranch =
     menu?.branch ??
     menuBranches.find((branch) => branch.current) ??
@@ -301,6 +308,16 @@ export function CommitHistory({
         if (sequence.current === generation) {
           locateAfterLoad.current = null;
           setError(asError(cause));
+          // 首次快照失败时仍允许用户在侧栏选择其他分支。
+          if (!demo && !branches.length) {
+            void request<BranchEntry[]>("branches", {
+              workspaceId: changes.workspace.id,
+            })
+              .then((refs) => {
+                if (sequence.current === generation) onBranches(refs);
+              })
+              .catch(() => {});
+          }
         }
       })
       .finally(() => {
@@ -885,30 +902,28 @@ export function CommitHistory({
                             {t("历史边界")}
                           </span>
                         )}
-                        {branches
-                          .filter((branch) => branch.oid === commit.oid)
-                          .map((branch) => (
-                            <Button
-                              key={`${branch.remote}:${branch.name}`}
-                              className={`graph-ref ${branch.current ? "is-current" : branch.remote ? "is-remote" : ""}`}
-                              title={branch.name}
-                              aria-label={t("{v0} 的 Branch 操作", {
-                                v0: branch.name,
-                              })}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                branchContext(event, branch, commit);
-                              }}
-                              onDoubleClick={(event) => event.stopPropagation()}
-                              onContextMenu={(event) => {
-                                event.stopPropagation();
-                                branchContext(event, branch, commit);
-                              }}
-                            >
-                              <GitBranch size={12} />
-                              {branch.name}
-                            </Button>
-                          ))}
+                        {byCommit.get(commit.oid)?.map((branch) => (
+                          <Button
+                            key={`${branch.remote}:${branch.name}`}
+                            className={`graph-ref ${branch.current ? "is-current" : branch.remote ? "is-remote" : ""}`}
+                            title={branch.name}
+                            aria-label={t("{v0} 的 Branch 操作", {
+                              v0: branch.name,
+                            })}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              branchContext(event, branch, commit);
+                            }}
+                            onDoubleClick={(event) => event.stopPropagation()}
+                            onContextMenu={(event) => {
+                              event.stopPropagation();
+                              branchContext(event, branch, commit);
+                            }}
+                          >
+                            <GitBranch size={12} />
+                            {branch.name}
+                          </Button>
+                        ))}
                         {commit.refs
                           .split(", ")
                           .filter((ref) => ref.startsWith("tag: "))
@@ -919,9 +934,7 @@ export function CommitHistory({
                           ))}
                         {commit.refs &&
                           commit.refs !== "HEAD" &&
-                          !branches.some(
-                            (branch) => branch.oid === commit.oid,
-                          ) &&
+                          !byCommit.has(commit.oid) &&
                           !commit.refs.includes("tag: ") && (
                             <span className="graph-ref" title={commit.refs}>
                               {commit.refs}

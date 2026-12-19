@@ -618,6 +618,7 @@ export default function App({
         .then(setRecent)
         .catch((e) => setError(asError(e)));
       if (initialWorkspaceId) {
+        void import("./monaco-runtime").catch(() => {});
         const restoreEpoch = workspaceEpoch.current;
         void request<Changes>("changes", { workspaceId: initialWorkspaceId })
           .then(async (next) => {
@@ -998,6 +999,8 @@ export default function App({
 
   async function openWorkspace(repositoryPath: string) {
     if (!repositoryPath.trim() || busyRef.current) return;
+    // 将编辑器模块加载与仓库读取重叠，失败仍由 Diff 组件处理回退。
+    void import("./monaco-runtime").catch(() => {});
     if (changes && onOpenProject) {
       setBusy(true);
       setError(null);
