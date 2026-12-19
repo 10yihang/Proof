@@ -132,6 +132,7 @@ export function Settings({
             {t("Git 与审查")}
           </Tabs.Tab>
           <Tabs.Tab
+            data-section-start=""
             value={"agents"}
             className={tab === "agents" ? "active" : ""}
           >
@@ -156,7 +157,11 @@ export function Settings({
             <Code size={17} />
             {t("外部编辑器")}
           </Tabs.Tab>
-          <Tabs.Tab value={"data"} className={tab === "data" ? "active" : ""}>
+          <Tabs.Tab
+            data-section-start=""
+            value={"data"}
+            className={tab === "data" ? "active" : ""}
+          >
             <Database size={17} />
             {t("本地数据")}
           </Tabs.Tab>
@@ -223,25 +228,27 @@ export function Settings({
                 <p className="muted">
                   {t("应用默认设置。仓库布局可单独调整。")}
                 </p>
-                <label className="field-label" htmlFor="ui-language">
-                  {t("语言 / Language")}
-                </label>
-                <Select
-                  id="ui-language"
-                  aria-label={t("界面语言")}
-                  value={language}
-                  disabled={languageStatus.saving}
-                  onChange={(event) =>
-                    void saveLanguage(event.target.value as Language, request)
-                  }
-                >
-                  <option value="zh-CN" lang="zh-CN">
-                    简体中文
-                  </option>
-                  <option value="en" lang="en">
-                    English
-                  </option>
-                </Select>
+                <div className="language-row">
+                  <label className="field-label" htmlFor="ui-language">
+                    {t("语言 / Language")}
+                  </label>
+                  <Select
+                    id="ui-language"
+                    aria-label={t("界面语言")}
+                    value={language}
+                    disabled={languageStatus.saving}
+                    onChange={(event) =>
+                      void saveLanguage(event.target.value as Language, request)
+                    }
+                  >
+                    <option value="zh-CN" lang="zh-CN">
+                      简体中文
+                    </option>
+                    <option value="en" lang="en">
+                      English
+                    </option>
+                  </Select>
+                </div>
                 <p className="inline-help">
                   {t("立即生效，不改变代码、Commit message 或已有 AI 报告。")}
                 </p>
@@ -258,17 +265,17 @@ export function Settings({
                       {
                         value: "light",
                         label: t("浅色"),
-                        icon: <Sun size={22} />,
+                        icon: <Sun size={15} />,
                       },
                       {
                         value: "dark",
                         label: t("深色"),
-                        icon: <Moon size={22} />,
+                        icon: <Moon size={15} />,
                       },
                       {
                         value: "system",
                         label: t("跟随系统"),
-                        icon: <Desktop size={22} />,
+                        icon: <Desktop size={15} />,
                       },
                     ] as const
                   ).map((option) => (
@@ -279,8 +286,19 @@ export function Settings({
                         void onChange({ theme: option.value });
                       }}
                     >
-                      {option.icon}
-                      <span>{option.label}</span>
+                      <span
+                        className="theme-sample"
+                        data-theme-preview={option.value}
+                        aria-hidden="true"
+                      >
+                        <span />
+                        <span />
+                        <span />
+                      </span>
+                      <span className="theme-caption">
+                        {option.icon}
+                        {option.label}
+                      </span>
                     </Button>
                   ))}
                 </div>
@@ -302,6 +320,18 @@ export function Settings({
                     void onChange({ fontSize: Number(e.target.value) });
                   }}
                 />
+                <pre
+                  className="font-preview"
+                  aria-hidden="true"
+                  style={{
+                    fontSize: preferences.fontSize,
+                    whiteSpace: preferences.wrapLines ? "pre-wrap" : "pre",
+                  }}
+                >
+                  <code>
+                    <span>const</span> changes = <b>review</b>(branch);
+                  </code>
+                </pre>
                 <label className="settings-toggle">
                   <span>
                     <strong>{t("自动换行")}</strong>

@@ -57,7 +57,7 @@ test("reading tools disclose secondary actions and keep search and human review 
     .click();
   await expect(diff.locator(".raw-patch")).toHaveCount(0);
   await expect(diff.locator(".hunk-review-label").first()).toHaveText(
-    "标记已 Review",
+    "标记已审查",
   );
   await diff.locator(".diff-scroll").press("Meta+f");
   await expect(

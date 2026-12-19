@@ -299,6 +299,18 @@ test("History cards resize on both axes and restore saved intent after reload an
       "height",
     );
 
+    const toggle = page.locator(".history-details-toggle");
+    const graph = page.locator(".graph-scroll");
+    const height = await size(graph, "height");
+    await toggle.click();
+    await expect(details).toBeHidden();
+    await expect
+      .poll(() => size(graph, "height"))
+      .toBeGreaterThan(height + savedHeight - 3);
+    await toggle.click();
+    await expect
+      .poll(async () => Math.abs((await size(details, "height")) - savedHeight))
+      .toBeLessThanOrEqual(3);
     await horizontal.focus();
     const writes = f.writes().length;
     await page.keyboard.down("ArrowRight");
@@ -526,13 +538,31 @@ test("首次打开总览优先请求统计，并继续刷新工作区", async ({
       .poll(() => f.calls.filter((c) => c.command === "changes").length)
       .toBeGreaterThan(1);
     await f.invoke("preferences", {});
-    await page.route("**/WorkspaceOverview.tsx*", async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 80));
-      await route.continue();
-    });
+    await page.setViewportSize({ width: 810, height: 720 });
     const start = f.calls.length;
-    await page.locator('[data-workspace-view="overview"]').click();
+    const geometry = () =>
+      page
+        .locator(".ov-card")
+        .evaluateAll((cards) =>
+          cards.map((card) => [card.clientWidth, card.clientHeight]),
+        );
+    await page.locator('[data-workspace-view="overview"]').evaluate((tab) => {
+      (tab as HTMLElement).click();
+      return new Promise<void>((resolve) =>
+        requestAnimationFrame(() => resolve()),
+      );
+    });
+    const initial = await geometry();
+    expect(initial).toHaveLength(4);
     await expect(page.locator(".ov-commit").first()).toBeVisible();
+    await expect(page.locator(".ov-grid")).toHaveAttribute(
+      "aria-busy",
+      "false",
+    );
+    expect(await geometry()).toEqual(initial);
+    await page.locator(".ov-insights").click();
+    expect(await geometry()).toHaveLength(7);
+    expect((await geometry()).slice(0, 4)).toEqual(initial);
     await expect
       .poll(() =>
         f.calls

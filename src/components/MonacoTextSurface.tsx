@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../i18n";
 import { findingModelRange, type FindingLineRange } from "../finding-location";
+import type { editor as Monaco } from "monaco-editor/editor/editor.api";
 import type { MutableRefObject } from "react";
 
 /** 文本编辑器实例的句柄（父组件读取当前内容/聚焦/重置脏基线）。 */
@@ -37,6 +38,7 @@ export function MonacoTextSurface({
   initialContent,
   readOnly,
   fontSize,
+  wrapLines = false,
   handleRef,
   range,
   lineNumberStart = 1,
@@ -51,6 +53,7 @@ export function MonacoTextSurface({
   initialContent: string;
   readOnly: boolean;
   fontSize: number;
+  wrapLines?: boolean;
   handleRef: MutableRefObject<TextSurfaceHandle | null>;
   /** Absolute source lines in a read-only finding location view. */
   range?: FindingLineRange | null;
@@ -62,6 +65,14 @@ export function MonacoTextSurface({
   const host = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const display = useMemo<Monaco.IEditorOptions>(
+    () => ({
+      fontSize,
+      lineHeight: fontSize + 13,
+      wordWrap: wrapLines ? "on" : "off",
+    }),
+    [fontSize, wrapLines],
+  );
   // 回调随渲染更新，编辑器实例始终调最新版本（避免闭包陈旧）。
   const latest = useRef({
     onDirtyChange,
@@ -69,6 +80,7 @@ export function MonacoTextSurface({
     onSave,
     range,
     lineNumberStart,
+    display,
   });
   latest.current = {
     onDirtyChange,
@@ -76,7 +88,13 @@ export function MonacoTextSurface({
     onSave,
     range,
     lineNumberStart,
+    display,
   };
+  // 更新显示选项不应重建模型，否则未保存的内容和撤销记录都会丢失。
+  const editorRef = useRef<Monaco.IStandaloneCodeEditor | null>(null);
+  useEffect(() => {
+    editorRef.current?.updateOptions(display);
+  }, [display]);
   const highlight = useRef<(() => void) | null>(null);
   useEffect(() => {
     highlight.current?.();
@@ -128,10 +146,9 @@ export function MonacoTextSurface({
           hover: { enabled: "off" },
           scrollBeyondLastLine: false,
           hideCursorInOverviewRuler: true,
-          fontSize,
+          ...latest.current.display,
           lineNumbers: (line) =>
             String(line + latest.current.lineNumberStart - 1),
-          lineHeight: fontSize + 13,
           fontFamily: "SFMono-Regular, Menlo, Consolas, monospace",
           fontLigatures: false,
           renderWhitespace: "none",
@@ -148,6 +165,7 @@ export function MonacoTextSurface({
           },
           ariaLabel: readOnly ? t("文件内容，只读") : t("编辑文件内容"),
         });
+        editorRef.current = editor;
         const decorations = editor.createDecorationsCollection();
         highlight.current = () => {
           const mapped = readOnly
@@ -203,7 +221,7 @@ export function MonacoTextSurface({
           });
         };
         const disposables = [
-          editor.onDidChangeModelContent(() => {
+          model.onDidChangeContent(() => {
             latest.current.onDirtyChange?.(
               model.getAlternativeVersionId() !== savedVersion,
             );
@@ -264,6 +282,7 @@ export function MonacoTextSurface({
           themeObserver.disconnect();
           highlight.current = null;
           decorations.clear();
+          editorRef.current = null;
           editor.dispose();
           model.dispose();
           tokens.dispose();

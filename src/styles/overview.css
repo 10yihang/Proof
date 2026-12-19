@@ -1,10 +1,11 @@
 .workspace-page.overview-page {
   container: overview / inline-size;
   overflow: auto;
-  background: var(--surface);
+  background: var(--bg);
 }
 
 .overview-layout {
+  position: relative;
   --ov-blue: #377eea;
   --ov-blue-soft: #619af7;
   --ov-ink: #335385;
@@ -18,9 +19,9 @@
   --ov-language-3: #e69d4a;
   --ov-language-4: #a0adc3;
   width: 100%;
-  max-width: 1520px;
+  max-width: 1320px;
   margin-inline: auto;
-  padding: 14px 16px 19px;
+  padding: 24px clamp(22px, 4cqi, 60px) 36px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -51,7 +52,7 @@
 }
 
 .ov-top {
-  margin-block-end: 11px;
+  margin-block-end: 20px;
 }
 
 .ov-title {
@@ -77,7 +78,7 @@
   border-radius: 5px;
   background: var(--ov-well);
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .ov-scope svg,
@@ -129,7 +130,7 @@
   padding: 0 7px;
   border-radius: 5px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 540;
   white-space: nowrap;
 }
@@ -149,9 +150,9 @@
   grid-template-columns: auto minmax(90px, 1fr) minmax(0, auto) auto;
   align-items: center;
   gap: 12px;
-  margin-bottom: 10px;
-  padding: 8px 11px;
-  min-height: 47px;
+  margin-bottom: 24px;
+  padding: 16px 20px;
+  min-height: 76px;
   border: 1px solid color-mix(in srgb, var(--border), var(--ov-blue) 15%);
   border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--bg) 70%, var(--accent-soft));
@@ -191,13 +192,13 @@
 
 .ov-review-label strong {
   white-space: nowrap;
-  font-size: 13px;
-  font-weight: 660;
+  font-size: 16px;
+  font-weight: 620;
 }
 
 .ov-review-label code {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .ov-review-state {
@@ -205,7 +206,7 @@
   align-items: center;
   gap: 14px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .ov-review-state small {
@@ -253,36 +254,63 @@
 .ov-grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 10px;
+  gap: 24px 32px;
 }
 
 .ov-card {
   grid-column: span 4;
   min-width: 0;
-  padding: 10px 12px 11px;
-  border: 1px solid var(--ov-line);
-  border-radius: var(--radius-card);
-  background: var(--bg);
-  box-shadow:
-    inset 0 1px var(--material-edge),
-    var(--shadow-card);
+  padding-block: 4px;
 }
-
-.ov-contributors,
-.ov-heatmap {
+.ov-recent,
+.ov-contributors {
   grid-column: span 8;
+}
+.ov-branches,
+.ov-languages {
+  grid-column: span 6;
+}
+.ov-heatmap,
+.ov-insights {
+  grid-column: 1 / -1;
+}
+.ov-insights {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: start;
+  border-top: 1px solid var(--ov-line);
+  padding-block: 16px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.ov-insights small {
+  color: var(--muted);
+  font-weight: 400;
+}
+.ov-insights:hover {
+  color: var(--accent);
+}
+.ov-insights[aria-expanded="true"] svg {
+  rotate: 90deg;
+}
+.ov-worktree,
+.ov-churn {
+  background: var(--surface);
+  border-radius: 14px;
+  padding: 14px 18px;
 }
 
 .ov-card-head {
-  min-height: 27px;
-  margin-bottom: 7px;
+  min-height: 28px;
+  margin-bottom: 14px;
 }
 
 .ov-card-head h2 {
   gap: 7px;
   margin: 0;
-  font-size: 13px;
-  font-weight: 670;
+  font-size: 15px;
+  font-weight: 620;
   line-height: 1.25;
 }
 
@@ -292,7 +320,7 @@
 .ov-churn-note,
 .ov-empty {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .ov-card-head small {
@@ -316,11 +344,11 @@
   align-items: center;
   gap: 2px;
   min-height: 24px;
-  margin-inline-end: -4px;
+  margin-inline-end: 0;
   padding: 0 4px;
   border-radius: 5px;
   color: var(--accent);
-  font-size: 11px;
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -340,17 +368,17 @@
 /* 上方卡片陆续返回时，不把已经可以点击的最近提交向下推。 */
 .ov-contributors .ov-empty,
 .ov-languages .ov-empty,
-.ov-heatmap .ov-empty {
-  min-height: 131px;
+.ov-heatmap > :is(.ov-empty, .ov-heat-body) {
+  min-height: 143px;
 }
-.ov-branches .ov-empty {
+.ov-branches > :is(.ov-empty, .ov-branch-body) {
   min-height: 103px;
 }
-.ov-churn .ov-empty {
-  min-height: 119px;
+.ov-churn > :is(.ov-empty, .ov-churn-body) {
+  min-height: 128px;
 }
-.ov-recent .ov-empty {
-  min-height: 126px;
+.ov-recent > :is(.ov-empty, .ov-recent-list) {
+  min-height: 163px;
 }
 
 .ov-contribution-body,
@@ -358,7 +386,7 @@
   display: grid;
   align-items: stretch;
   min-width: 0;
-  min-height: 131px;
+  min-height: 143px;
 }
 
 .ov-contribution-body {
@@ -375,9 +403,9 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 6px;
-  margin-bottom: 6px;
+  margin-bottom: 10px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .ov-stat-line strong {
@@ -470,7 +498,7 @@
 .ov-ranking h3 {
   margin: 0 0 4px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 570;
 }
 
@@ -490,7 +518,7 @@
   min-width: 0;
   gap: 7px;
   min-height: 24px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .ov-author {
@@ -563,7 +591,7 @@
   border-radius: 50%;
   background: var(--bg);
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.15;
 }
 
@@ -692,7 +720,7 @@
 
 .ov-upstream small {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .ov-distance {
@@ -705,7 +733,7 @@
   border-radius: 5px;
   background: var(--ov-well);
   color: var(--text);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .ov-ref-counts {
@@ -720,7 +748,7 @@
 .ov-ref-counts dt,
 .ov-health {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .ov-ref-counts dd {
@@ -757,7 +785,7 @@
   grid-template-columns: minmax(68px, 0.65fr) minmax(0, 1.5fr);
   align-items: center;
   gap: 9px;
-  min-height: 114px;
+  min-height: 143px;
 }
 
 .ov-file-total {
@@ -767,7 +795,7 @@
   padding-inline-end: 7px;
   border-inline-end: 1px solid var(--ov-line);
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .ov-file-total strong {
@@ -809,7 +837,7 @@
 }
 
 .ov-file-counts dt {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -850,7 +878,7 @@
 
 .ov-line-totals small {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .ov-add {
@@ -915,8 +943,8 @@
   align-items: center;
   gap: 7px;
   width: 100%;
-  min-height: 30px;
-  padding: 2px 4px;
+  min-height: 40px;
+  padding: 4px 6px;
   text-align: start;
   border-radius: 5px;
 }
@@ -934,20 +962,23 @@
 
 .ov-commit-copy {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(42%);
+  align-items: center;
+  gap: 12px;
   flex: 1;
   min-width: 0;
-  line-height: 1.22;
+  line-height: 1.4;
 }
 
 .ov-commit-copy strong {
-  font-size: 12px;
-  font-weight: 610;
+  font-size: 14px;
+  font-weight: 520;
 }
 
 .ov-commit-copy small,
 .ov-commit svg {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .ov-commit svg {
@@ -981,17 +1012,6 @@
   font-size: 12px;
 }
 
-.overview-page:not([hidden]) .overview-layout {
-  animation: ov-overview-enter 160ms var(--ease-out);
-}
-
-@keyframes ov-overview-enter {
-  from {
-    opacity: 0.8;
-    transform: translateY(3px);
-  }
-}
-
 @keyframes ov-data-change {
   from {
     opacity: 0.58;
@@ -999,79 +1019,33 @@
   }
 }
 
-@container overview (max-width: 1000px) {
+@container overview (max-width: 1100px) {
   .overview-layout {
-    padding-block: 11px 12px;
-  }
-  .ov-top {
-    margin-bottom: 7px;
-  }
-  .ov-review {
-    margin-bottom: 8px;
+    padding: 18px 24px 28px;
   }
   .ov-grid {
-    gap: 8px;
+    gap: 16px 22px;
   }
-  .ov-card {
-    padding-block: 7px 8px;
+  .ov-review {
+    margin-bottom: 16px;
+    padding: 12px 16px;
+    min-height: 64px;
+  }
+  .ov-top {
+    margin-bottom: 16px;
   }
   .ov-card-head {
-    min-height: 24px;
-    margin-bottom: 5px;
+    margin-bottom: 10px;
   }
-  .ov-contribution-body,
-  .ov-contributors .ov-empty {
-    min-height: 105px;
-  }
-  .ov-language-body,
-  .ov-languages .ov-empty {
-    min-height: 96px;
-  }
-  .ov-heatmap .ov-empty {
-    min-height: 104px;
-  }
-  .ov-churn .ov-empty {
-    min-height: 99px;
-  }
-  .ov-recent .ov-empty {
-    min-height: 108px;
-  }
-  .ov-trend-chart {
-    height: 50px;
-  }
-  .ov-ranking li,
-  .ov-language-list li {
-    min-height: 19px;
-  }
-  .ov-donut {
-    width: min(100%, 86px);
-    padding: 9px;
+  .ov-worktree,
+  .ov-churn {
+    padding: 12px;
   }
   .ov-months,
   .ov-heat-cells {
     gap: 2px;
   }
-  .ov-heat-cells {
-    grid-template-rows: repeat(7, 7px);
-  }
-  .ov-health {
-    gap: 2px 7px;
-  }
-  .ov-worktree-body {
-    min-height: 91px;
-  }
-  .ov-churn-chart {
-    height: 46px;
-  }
-  .ov-commit {
-    min-height: 24px;
-    padding-block: 1px;
-  }
-  .ov-commit-copy {
-    line-height: 1.1;
-  }
 }
-
 @container overview (max-width: 850px) {
   .ov-review-state {
     flex-wrap: wrap;
@@ -1092,6 +1066,13 @@
 }
 
 @container overview (max-width: 520px) {
+  .ov-insights small {
+    display: none;
+  }
+  .ov-commit-copy {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1px;
+  }
   .ov-review {
     grid-template-columns: auto minmax(0, 1fr) auto;
     gap: 7px;
@@ -1123,7 +1104,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .overview-page:not([hidden]) .overview-layout,
   .ov-trend-bars,
   .ov-churn-chart {
     animation: none;

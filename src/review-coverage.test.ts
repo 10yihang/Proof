@@ -13,6 +13,7 @@ describe("review coverage", () => {
     const loaded = { [fileKey(file)]: diff };
     expect(reviewCoverage(demoChanges, loaded)).toEqual({
       loadedFiles: 1,
+      reviewedFiles: 1,
       totalFiles: 5,
       unreadFiles: 4,
       reviewed: 2,
@@ -32,7 +33,11 @@ describe("review coverage", () => {
       hunk.reviewState = "reviewed";
     });
     const loaded = { [fileKey(unstaged)]: diff };
-    expect(reviewCoverage(changes, loaded).unreadFiles).toBe(1);
+    expect(reviewCoverage(changes, loaded)).toMatchObject({
+      unreadFiles: 1,
+      reviewedFiles: 1,
+      totalFiles: 2,
+    });
     expect(nextReviewFile(changes, loaded, fileKey(unstaged))).toEqual(staged);
     expect(
       reviewCoverage(changes, { [fileKey(staged)]: diff }).loadedFiles,
@@ -74,6 +79,9 @@ describe("review coverage", () => {
     expect(nextReviewFile(changes, loaded, fileKey(file))).toBeUndefined();
     diff.hunks[0].reviewState = "needs_review";
     expect(nextReviewFile(changes, loaded, fileKey(file))).toEqual(file);
-    expect(reviewCoverage(changes, loaded).reviewed).toBe(1);
+    expect(reviewCoverage(changes, loaded)).toMatchObject({
+      reviewed: 1,
+      reviewedFiles: 0,
+    });
   });
 });

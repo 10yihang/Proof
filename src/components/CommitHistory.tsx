@@ -17,6 +17,8 @@ import {
   ArrowDown,
   ArrowUp,
   Crosshair,
+  CaretDown,
+  CaretUp,
   GitBranch,
   GitCommit,
   GitMerge,
@@ -86,11 +88,17 @@ export function CommitHistory({
     commits: [] as CommitEntry[],
     graph: layoutCommitGraph([]),
   }));
+  const [detailsHidden, setDetailsHidden] = useState(false);
   const [selected, setSelected] = useState<CommitEntry | null>(null);
   const [compared, setCompared] = useState<CommitEntry | null>(null);
   const [branchComparison, setBranchComparison] =
     useState<HistoryComparison | null>(null);
   const [parent, setParent] = useState(0);
+  const [refsMenu, setRefsMenu] = useState<{
+    commit: CommitEntry;
+    x: number;
+    y: number;
+  } | null>(null);
   const [menu, setMenu] = useState<{
     commit: CommitEntry;
     branch?: BranchEntry;
@@ -101,7 +109,8 @@ export function CommitHistory({
     const index = new Map<string, BranchEntry[]>();
     for (const branch of branches) {
       const entries = index.get(branch.oid);
-      if (entries) entries.push(branch);
+      if (entries && branch.current) entries.unshift(branch);
+      else if (entries) entries.push(branch);
       else index.set(branch.oid, [branch]);
     }
     return index;
@@ -525,6 +534,7 @@ export function CommitHistory({
     <section className="commit-history" aria-label={t("Git 提交图")}>
       <CardSplit
         field="historyDetailsHeight"
+        hidden={detailsHidden}
         orientation="vertical"
         side="end"
         label={t("所选提交详情")}
@@ -545,7 +555,7 @@ export function CommitHistory({
                   {range
                     ? t("比较所选两个版本的文件内容")
                     : selected
-                      ? `${selected.oid.slice(0, 8)} · ${selected.author} · ${new Date(selected.date).toLocaleString(getLanguage())}`
+                      ? `${selected.author} · ${new Date(selected.date).toLocaleString(getLanguage())}`
                       : t(
                           "双击 Commit 查看 Diff；Shift / ⌘ / Ctrl + 点击另一个 Commit 比较",
                         )}
@@ -580,27 +590,32 @@ export function CommitHistory({
                 </span>
               )}
             </header>
-            {selected && (
-              <HistoryMoreButton
-                label={t("所选 Commit 的操作")}
-                onClick={(event) => {
-                  const rect = event.currentTarget.getBoundingClientRect();
-                  setMenu({
-                    commit: selected,
-                    x: rect.left,
-                    y: rect.bottom + 4,
-                  });
-                }}
-              />
-            )}
-            {comparison && (
-              <Button
-                className="button compact history-open-diff"
-                onClick={() => onOpenDiff(comparison)}
-              >
-                {t("在新 tab 中查看 Diff")}
-              </Button>
-            )}
+            <div className="history-selection-actions">
+              {selected && !range && (
+                <code title={selected.oid}>{selected.oid}</code>
+              )}
+              {comparison && (
+                <Button
+                  className="button compact history-open-diff"
+                  onClick={() => onOpenDiff(comparison)}
+                >
+                  {t("在新 tab 中查看 Diff")}
+                </Button>
+              )}
+              {selected && (
+                <HistoryMoreButton
+                  label={t("所选 Commit 的操作")}
+                  onClick={(event) => {
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    setMenu({
+                      commit: selected,
+                      x: rect.left,
+                      y: rect.bottom + 4,
+                    });
+                  }}
+                />
+              )}
+            </div>
           </section>
         }
       >
@@ -789,6 +804,8 @@ export function CommitHistory({
                 {virtualizer.getVirtualItems().map((item) => {
                   const commit = commits[item.index],
                     row = graph.rows[item.index];
+                  const refs = byCommit.get(commit.oid);
+                  const branch = refs?.[0];
                   const selectedRow = branchComparison
                     ? [branchComparison.base, branchComparison.target].includes(
                         commit.oid,
@@ -902,7 +919,7 @@ export function CommitHistory({
                             {t("历史边界")}
                           </span>
                         )}
-                        {byCommit.get(commit.oid)?.map((branch) => (
+                        {branch && (
                           <Button
                             key={`${branch.remote}:${branch.name}`}
                             className={`graph-ref ${branch.current ? "is-current" : branch.remote ? "is-remote" : ""}`}
@@ -921,9 +938,31 @@ export function CommitHistory({
                             }}
                           >
                             <GitBranch size={12} />
-                            {branch.name}
+                            <span>{branch.name}</span>
                           </Button>
-                        ))}
+                        )}
+                        {refs && refs.length > 1 && (
+                          <Button
+                            className="graph-ref"
+                            aria-haspopup="menu"
+                            aria-label={t("另有 {count} 个分支", {
+                              count: refs.length - 1,
+                            })}
+                            onDoubleClick={(event) => event.stopPropagation()}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              const rect =
+                                event.currentTarget.getBoundingClientRect();
+                              setRefsMenu({
+                                commit,
+                                x: rect.left,
+                                y: rect.bottom + 4,
+                              });
+                            }}
+                          >
+                            +{refs.length - 1}
+                          </Button>
+                        )}
                         {commit.refs
                           .split(", ")
                           .filter((ref) => ref.startsWith("tag: "))
@@ -1021,10 +1060,45 @@ export function CommitHistory({
                     : ""}
                 </span>
               )}
+              <Button
+                className="history-details-toggle"
+                aria-expanded={!detailsHidden}
+                onClick={() => setDetailsHidden(!detailsHidden)}
+              >
+                {t("所选提交详情")}
+                {detailsHidden ? (
+                  <CaretUp size={14} />
+                ) : (
+                  <CaretDown size={14} />
+                )}
+              </Button>
             </footer>
           </div>
         </div>
       </CardSplit>
+      {refsMenu && (
+        <GitContextMenu
+          x={refsMenu.x}
+          y={refsMenu.y}
+          label={t("分支")}
+          onClose={() => setRefsMenu(null)}
+        >
+          {byCommit
+            .get(refsMenu.commit.oid)
+            ?.slice(1)
+            .map((branch) => (
+              <MenuItem
+                key={`${branch.remote}:${branch.name}`}
+                onClick={(event) => {
+                  setRefsMenu(null);
+                  branchContext(event, branch, refsMenu.commit);
+                }}
+              >
+                {branch.name}
+              </MenuItem>
+            ))}
+        </GitContextMenu>
+      )}
       {menu && (
         <GitContextMenu
           x={menu.x}

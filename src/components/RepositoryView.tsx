@@ -266,7 +266,7 @@ export function RepositoryView({
       [rows],
     ),
     getScrollElement: () => refScroll.current,
-    estimateSize: () => 30,
+    estimateSize: () => 35,
     overscan: 6,
   });
 

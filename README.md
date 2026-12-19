@@ -4,7 +4,7 @@
 
 面向 AI 编码场景、以人工 Diff / Code Review 为核心的本地 Git 客户端。
 
-**当前版本：0.1.25。** [下载 macOS Apple Silicon 版本](https://github.com/10yihang/Proof/releases/tag/v0.1.25)。其他平台和完整性能验收仍在推进。
+**当前版本：0.1.26。** [下载 macOS Apple Silicon 版本](https://github.com/10yihang/Proof/releases/tag/v0.1.26)。其他平台和完整性能验收仍在推进。
 
 - Local changes、文件树、Stage、Commit / Amend、History graph 与独立 Diff tabs；支持 Force Push with Lease 和 HEAD 定位。
 - 使用只读 Monaco 查看统一或并排 Diff，支持上下文展开、全文、搜索和独立窗口。
@@ -36,7 +36,7 @@ cargo test -p proof-core
 npm run tauri -- build --debug --bundles app --config '{"bundle":{"createUpdaterArtifacts":false}}'
 ```
 
-发布构建：`npm run release:build`，使用本机已有的 updater 签名密钥。普通开发构建可按上面的命令关闭更新包生成，不需要签名私钥。版本与打包说明见 [0.1.25](docs/releases/0.1.25.md)。
+发布构建：`npm run release:build`，使用本机已有的 updater 签名密钥。普通开发构建可按上面的命令关闭更新包生成，不需要签名私钥。版本与打包说明见 [0.1.26](docs/releases/0.1.26.md)。
 
 当前 macOS 包使用 ad-hoc 签名，尚未进行 Developer ID 签名与 Apple 公证。签名方式依据 [Tauri 官方说明](https://v2.tauri.app/distribute/sign/macos/#ad-hoc-signing)。
 
@@ -54,4 +54,4 @@ npm run tauri -- build --debug --bundles app --config '{"bundle":{"createUpdater
 
 Context 支持手动关联会话、本地备注、解除与撤销，原始 Hook 证据保留。交互与数据边界见 [CONTEXT-ASSOCIATIONS.md](docs/CONTEXT-ASSOCIATIONS.md)。
 
-桌面界面采用独立仓库工具栏、页面与 Diff tabs，以及紧凑文件树和提交图。macOS 合并标题栏并保留原生红黄绿；菜单快捷键、弹窗和草稿的交互边界见 [DESKTOP-CHROME.md](docs/DESKTOP-CHROME.md)。新版需要重启原生 App；原生窗口操作仍待解锁后的实机验收。
+桌面界面支持自适应顶部导航、独立 Diff 标签、可调整的双栏阅读区和可折叠的历史详情。macOS 合并标题栏并保留原生红黄绿；菜单快捷键、弹窗和草稿的交互边界见 [DESKTOP-CHROME.md](docs/DESKTOP-CHROME.md)。新版需要重启原生 App；原生窗口操作仍待解锁后的实机验收。

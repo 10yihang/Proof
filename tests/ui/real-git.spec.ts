@@ -276,14 +276,14 @@ test("actual Git workflow: live save, branch, selected hunk Commit, Amend and Co
     await expect(page.locator(".branch-picker")).toContainText("feature/ui");
     expect(git("branch", "--show-current")).toBe("feature/ui");
     await page
-      .getByRole("button", { name: "Stage Hunk", exact: true })
+      .getByRole("button", { name: "暂存块", exact: true })
       .first()
       .click();
     await page
       .getByRole("navigation", { name: "Worktree" })
       .getByRole("tab", { name: /^Commit/ })
       .click();
-    await expect(page.locator(".composer-hint")).toContainText("1 staged");
+    await expect(page.locator(".composer-hint")).toContainText("已暂存 1");
     await assertCommitGeometry(page);
     expect(git("show", ":src/api/client.ts")).toContain("live-save");
     expect(git("show", ":src/api/client.ts")).not.toContain("keep-unstaged");
@@ -311,7 +311,7 @@ test("actual Git workflow: live save, branch, selected hunk Commit, Amend and Co
     await page.getByLabel("Commit message").fill("Commit remaining files");
     await expect(
       page.locator(".composer-submit > button").first(),
-    ).toContainText("Stage 全部并 Commit");
+    ).toContainText("全部暂存并提交");
     await page.locator(".composer-submit > button").first().click();
     await expect(page.getByLabel("Commit message")).toHaveValue("");
     expect(git("status", "--porcelain")).toBe("");

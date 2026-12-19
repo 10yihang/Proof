@@ -1,6 +1,6 @@
-.app .changes-page .proof-panel-slot .files-panel,
-.app .changes-page .proof-panel-slot > .context-panel,
-.app .changes-page .proof-center-slot > .center-panel {
+.app .reading-page .proof-panel-slot .files-panel,
+.app .reading-page .proof-panel-slot > .context-panel,
+.app .reading-page .proof-center-slot > .center-panel {
   min-width: 0;
   min-height: 0;
   border: 0;
@@ -10,14 +10,14 @@
   overflow: hidden;
 }
 
-.app .changes-page .diff-topbar,
-.app .changes-page .diff-toolbar,
-.app .changes-page .context-header,
-.app .changes-page .context-body {
+.app .reading-page .diff-topbar,
+.app .reading-page .diff-toolbar,
+.app .reading-page .context-header,
+.app .reading-page .context-body {
   background: var(--bg);
 }
 
-.app .changes-page .context-section.context-linked-session {
+.app .reading-page .context-section.context-linked-session {
   margin: 0;
   padding: 16px;
   border: 0;
@@ -27,75 +27,75 @@
   box-shadow: none;
 }
 
-.app .changes-page .files-drawer,
-.app .changes-page .context-drawer {
+.app .reading-page .files-drawer,
+.app .reading-page .context-drawer {
   box-shadow: var(--shadow);
 }
 
-.app .changes-page .proof-panel-slot .files-panel {
-  background: var(--surface-sidebar);
+.app .reading-page .proof-panel-slot .files-panel {
+  background: var(--chrome);
 }
-.changes-page .grouping-toolbar {
+.reading-page .grouping-toolbar {
   padding: 12px 44px 8px 12px;
   border-bottom: none;
 }
-.app .changes-page .grouping-toolbar .segmented button {
+.app .reading-page .grouping-toolbar .segmented button {
   font-size: 13px;
 }
-.changes-page .files-close {
+.reading-page .files-close {
   top: 14px;
 }
-.app .changes-page .file-heading {
+.app .reading-page .file-heading {
   padding-inline: 14px;
   height: 40px;
 }
-.changes-page .file-search input {
+.reading-page .file-search input {
   font-size: 12px;
 }
-.changes-page .file-filters {
+.reading-page .file-filters {
   margin: 7px 14px 10px;
   padding: 3px;
   border-radius: 7px;
   background: color-mix(in srgb, var(--text) 6%, transparent);
   gap: 0;
 }
-.changes-page .file-filters button {
+.reading-page .file-filters button {
   font-size: 12px;
   flex: 1;
   padding: 5px 4px;
 }
-.changes-page .file-filters button[aria-pressed="true"] {
+.reading-page .file-filters button[aria-pressed="true"] {
   background: light-dark(var(--bg), #41424b);
   box-shadow:
     0 1px 3px #080a181a,
     inset 0 0 0 1px light-dark(transparent, #ffffff14);
 }
-.changes-page .file-list .file-tree-row.group {
+.reading-page .file-list .file-tree-row.group {
   color: var(--muted);
 }
-.changes-page .file-list .tree-group > span {
+.reading-page .file-list .tree-group > span {
   color: var(--muted);
 }
-.changes-page .file-list .tree-group small {
+.reading-page .file-list .tree-group small {
   font-variant-numeric: tabular-nums;
 }
-.changes-page .file-list .file-tree-row.file.is-selected {
+.reading-page .file-list .file-tree-row.file.is-selected {
   background: var(--accent-soft);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 14%, transparent);
 }
-.changes-page .file-list .tree-filename {
+.reading-page .file-list .tree-filename {
   font-size: 13px;
   letter-spacing: -0.01em;
 }
-.changes-page .file-list .tree-filename small {
+.reading-page .file-list .tree-filename small {
   font-size: 12px;
 }
-.changes-page .file-list .file-status {
+.reading-page .file-list .file-status {
   font-size: 11px;
   line-height: 18px;
 }
 @media (hover: none) {
-  .changes-page
+  .reading-page
     .file-list
     .file-tree-row
     :is(.row-stage, .history-more-button) {
@@ -132,123 +132,249 @@
   color: var(--muted);
   font-weight: 400;
 }
-.app .changes-page .diff-topbar {
+.app .reading-page .diff-topbar {
   padding: 12px 20px;
   gap: 12px;
+  min-height: 60px;
+  flex-wrap: wrap;
 }
-.changes-page .file-title {
+.reading-page .file-title {
   gap: 12px;
-  flex: 1;
+  flex: 0 1 auto;
 }
-.app .changes-page .file-title .file-path {
-  flex-direction: column-reverse;
-  gap: 1px;
+.app .reading-page .file-title .file-path {
+  flex-direction: row;
+  gap: 4px;
   max-width: 100%;
-  align-items: stretch;
+  align-items: baseline;
 }
-.app .changes-page .file-path strong {
-  font-size: 16px;
+.app .reading-page .file-path strong {
+  font-size: 15px;
   letter-spacing: -0.025em;
   line-height: 24px;
 }
-.app .changes-page .file-path span {
+.app .reading-page .file-path span {
   font-size: 12px;
 }
-.changes-page .file-path span:empty {
+.reading-page .file-path span:empty {
   display: none;
 }
-.changes-page .file-title > svg {
-  width: 26px;
-  height: 26px;
+.reading-page .file-title > svg {
+  width: 20px;
+  height: 20px;
   flex-shrink: 0;
 }
-.changes-page .diff-tally {
-  margin-left: 4px;
+.reading-page .diff-tally {
+  margin-left: 0;
   gap: 5px;
 }
-.changes-page .diff-tally span {
+.reading-page .diff-tally span {
   padding: 3px 6px;
   border-radius: 5px;
 }
-.changes-page .diff-tally .addition {
+.reading-page .diff-tally .addition {
   background: var(--add-bg);
 }
-.changes-page .diff-tally .deletion {
+.reading-page .diff-tally .deletion {
   background: var(--del-bg);
 }
-.changes-page .diff-footer {
-  height: 50px;
+.reading-page .diff-footer {
+  height: 54px;
+  padding-inline: 18px;
   font-size: 12px;
 }
-.app .changes-page .diff-footer .button {
+.app .reading-page .diff-footer .button {
   min-height: 32px;
   padding-inline: 12px;
   font-size: 12px;
 }
 @container diff-pane (max-width: 640px) {
-  .app .changes-page .diff-topbar {
+  .app .reading-page .diff-topbar {
     padding: 10px 12px;
     gap: 8px;
   }
-  .app .changes-page .file-path strong {
-    font-size: 16px;
+  .app .reading-page .file-path strong {
+    font-size: 15px;
   }
 }
 
-.changes-page .diff-toolbar .comparison {
+.reading-page .diff-toolbar .comparison {
   font-size: 11px;
   padding-inline: 5px;
 }
-.changes-page .diff-toolbar .segmented button {
-  font-size: 11px;
+.reading-page .diff-toolbar .segmented button {
+  font-size: 12px;
   padding: 5px 8px;
 }
-.changes-page .diff-toolbar .button[aria-haspopup="dialog"] {
+.reading-page .diff-toolbar .button[aria-haspopup="dialog"] {
   background: transparent;
   border-color: transparent;
   box-shadow: none;
 }
-.changes-page
+.reading-page
   .diff-toolbar
   .button[aria-haspopup="dialog"]:is(:hover, [aria-expanded="true"]) {
   background: var(--hover);
 }
-.changes-page .hunk-header {
+.reading-page .hunk-header {
   background: color-mix(in srgb, var(--text) 4%, var(--bg));
   border-top-color: transparent;
   padding-inline: 14px;
 }
-.changes-page .hunk-header code {
-  font-size: 11px;
+.reading-page .hunk-header code {
+  order: -1;
+  font-size: 12px;
   color: var(--muted);
 }
-.changes-page .hunk-header .hunk-review {
+.reading-page .hunk-header .hunk-review {
   height: 28px;
   gap: 7px;
   border-radius: 6px;
 }
-.changes-page .hunk-review-label {
+.reading-page .hunk-review-label {
   font-size: 12px;
 }
-.changes-page .hunk-header.is-reviewed {
+.reading-page .hunk-header.is-reviewed {
   background: color-mix(in srgb, var(--add-bg) 50%, var(--bg));
 }
-.changes-page .hunk-review[aria-pressed="true"] {
+.reading-page .hunk-review[aria-pressed="true"] {
   color: var(--add);
   background: var(--add-bg);
 }
-.changes-page .hunk-stage {
+.reading-page .hunk-stage {
   font-size: 11px;
   padding: 5px 9px;
   border-radius: 6px;
 }
-.changes-page .diff-footer .primary {
+.reading-page .diff-footer .primary {
   box-shadow:
     inset 0 1px #ffffff30,
     0 1px 2px #19152e18;
 }
-.changes-page .file-selection-actions {
-  min-height: 50px;
+.reading-page .file-selection-actions {
+  min-height: 54px;
   padding-inline: 16px;
+  background: transparent;
+  border: 0;
   font-size: 12px;
+}
+
+/* 导航与文件栏共用底色，主阅读区独立成面。 */
+.workspace-content.has-repository:has(> .reading-page:not([hidden])) {
+  background: var(--chrome);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  margin: 0 10px 10px 0;
+}
+.app .reading-page .proof-center-slot > .center-panel {
+  border-radius: 15px;
+  border: 1px solid var(--border);
+}
+.reading-page
+  .proof-separator:not(
+    :hover,
+    :focus-visible,
+    [data-separator="active"]
+  )::after {
+  background: transparent;
+}
+.reading-page
+  .file-heading
+  .icon-button:is([aria-expanded="true"], [data-filtered]) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.reading-page .file-tree {
+  padding-inline: 12px;
+}
+.reading-page .file-tree-row {
+  border-radius: 9px;
+}
+.reading-page .file-tree-row .tree-folder,
+.reading-page .file-tree-row .tree-folder > span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.reading-page .file-tree-row .tree-group {
+  font-size: 13px;
+}
+.reading-page .tree-file .tree-filename {
+  font-size: 14px;
+}
+.reading-page .file-tree-row.file .file-status {
+  background: transparent;
+  font-size: 12px;
+}
+.file-review-count {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.file-review-count svg {
+  color: var(--accent);
+}
+.app.is-focused .workspace-content:has(> .reading-page:not([hidden])) {
+  margin-left: 10px;
+}
+.app.is-focused .reading-page .diff-file-header {
+  padding-left: 0;
+}
+.reading-page .file-search input {
+  min-width: 0;
+}
+.reading-page .file-heading {
+  gap: 5px;
+}
+.reading-page .files-panel {
+  container: local-files / inline-size;
+}
+@container local-files (max-width: 265px) {
+  .reading-page .file-search kbd {
+    display: none;
+  }
+  .app .reading-page .file-heading {
+    padding-inline: 6px;
+  }
+  .reading-page .file-heading .file-search {
+    padding-inline: 4px;
+    gap: 3px;
+  }
+  .reading-page .grouping-toolbar {
+    padding-left: 5px;
+  }
+  .reading-page .grouping-toolbar .segmented {
+    overflow-x: auto;
+  }
+}
+@container diff-pane (min-width: 650px) {
+  .app .reading-page .diff-file-header {
+    flex: 1 1 200px;
+  }
+  .app .reading-page .diff-toolbar {
+    width: auto;
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  .app .reading-page .diff-toolbar .toolbar-spacer {
+    display: none;
+  }
+}
+@container diff-pane (max-width: 980px) {
+  .reading-page .diff-toolbar .reading-tools-label {
+    display: none;
+  }
+  .changes-page .diff-toolbar .comparison {
+    display: none;
+  }
+}
+@container diff-pane (max-width: 649px) {
+  .app .reading-page .diff-file-header {
+    flex-basis: 100%;
+  }
+  .app .reading-page .diff-toolbar {
+    width: 100%;
+    flex-wrap: wrap;
+  }
 }

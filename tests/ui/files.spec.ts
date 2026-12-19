@@ -75,7 +75,10 @@ async function fixture(page: Page) {
           return Promise.resolve(crypto.randomUUID());
         if (name === "cancel_read_request") return Promise.resolve(true);
         if (name === "watch_workspace") return Promise.resolve(false);
-        return (window as any).filesFixtureInvoke(payload.command, payload.args);
+        return (window as any).filesFixtureInvoke(
+          payload.command,
+          payload.args,
+        );
       },
     };
   });
@@ -106,6 +109,8 @@ test("Files tab browses, edits, saves and reloads repository files", async ({
   try {
     await f.open();
     await page.getByRole("tab", { name: "文件", exact: true }).click();
+    await page.locator(".editor-placeholder-hint").click();
+    await expect(page.locator(".editor-file-search input")).toBeFocused();
     // 文件树默认折叠：根文件与压缩链文件夹可见，链内文件不可见。
     const sidebar = page.locator(".editor-sidebar");
     await expect(
@@ -157,6 +162,37 @@ test("Files tab browses, edits, saves and reloads repository files", async ({
   }
 });
 
+test("切换代码字号保留文件草稿和撤销记录", async ({ page }) => {
+  const f = await fixture(page);
+  try {
+    await f.open();
+    await page.getByRole("tab", { name: "文件", exact: true }).click();
+    await page
+      .locator(".editor-sidebar")
+      .getByRole("button", { name: /code\.txt/ })
+      .click();
+    const lines = page.locator(".editor-body .view-lines");
+    await lines.getByText("second").click();
+    await page.keyboard.press("End");
+    await page.keyboard.type("draft");
+    await page.locator("#settings-toggle").click();
+    const slider = page.getByRole("slider", { name: "代码字号", exact: true });
+    const before = Number(await slider.inputValue());
+    await slider.press("ArrowRight");
+    await expect(slider).toHaveValue(String(before + 1));
+    await page.keyboard.press("Escape");
+    await expect(lines).toHaveCSS("font-size", `${before + 1}px`);
+    await expect(lines).toContainText("seconddraft");
+    await lines.getByText("seconddraft").click();
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(lines).not.toContainText("draft");
+    await expect(page.locator(".editor-dirty-dot")).toHaveCount(0);
+    expect(readFileSync(join(f.repo, "code.txt"), "utf8")).toBe("second\n");
+  } finally {
+    f.close();
+  }
+});
+
 test("Files tab views historical versions read-only and returns", async ({
   page,
 }) => {
@@ -175,9 +211,7 @@ test("Files tab views historical versions read-only and returns", async ({
     const history = page.locator(".editor-history");
     await expect(history.getByText("Initial", { exact: true })).toBeVisible();
     await history.getByText("Initial", { exact: true }).click();
-    await expect(
-      page.getByText(/正在查看历史版本/),
-    ).toBeVisible();
+    await expect(page.getByText(/正在查看历史版本/)).toBeVisible();
     await expect(editor).toContainText("first");
     await expect(editor).not.toContainText("second");
     await expect(
@@ -249,7 +283,9 @@ test("Files tab creates, renames, deletes files and shows a status bar", async (
     const sidebar = page.locator(".editor-sidebar");
 
     // 新建：侧边栏加号 → 输入路径 → 落盘并自动打开。
-    await sidebar.getByRole("button", { name: "新建文件", exact: true }).click();
+    await sidebar
+      .getByRole("button", { name: "新建文件", exact: true })
+      .click();
     await page
       .getByPlaceholder("新文件路径，如 docs/note.md")
       .fill("notes/todo.txt");
@@ -272,9 +308,7 @@ test("Files tab creates, renames, deletes files and shows a status bar", async (
       has: page.getByRole("button", { name: /todo\.txt/ }),
     });
     await row.hover();
-    await row
-      .getByRole("button", { name: "重命名", exact: true })
-      .click();
+    await row.getByRole("button", { name: "重命名", exact: true }).click();
     await page.locator(".editor-rename-input").fill("done.txt");
     await page.keyboard.press("Enter");
     await expect(
@@ -287,9 +321,7 @@ test("Files tab creates, renames, deletes files and shows a status bar", async (
       has: page.getByRole("button", { name: /done\.txt/ }),
     });
     await deleteRow.hover();
-    await deleteRow
-      .getByRole("button", { name: "删除", exact: true })
-      .click();
+    await deleteRow.getByRole("button", { name: "删除", exact: true }).click();
     await page
       .getByRole("button", { name: "删除", exact: true })
       .last()

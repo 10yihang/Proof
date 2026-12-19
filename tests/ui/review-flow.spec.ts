@@ -33,11 +33,15 @@ test("reviewing one of five files keeps the remaining coverage unknown and Next 
     "false",
   );
   await expect(
-    page.locator("#files-panel .file-list .tree-filename small").first(),
-  ).toHaveText("src/api");
+    page.locator("#files-panel .tree-folder").filter({ hasText: "api" }),
+  ).toBeVisible();
+  await expect(page.locator("#files-panel .file-filters")).toBeHidden();
+  await expect(
+    page.locator("#files-panel .is-selected .tree-filename"),
+  ).toHaveText("requests.ts");
   const coverage = page.locator("#files-panel .file-selection-actions > span");
   await expect(page.locator("#files-panel .review-coverage")).toHaveCount(0);
-  await expect(coverage).toHaveText(/5\s*个文件/);
+  await expect(coverage).toHaveText("文件审查 0/5");
   await expect(coverage).toHaveAttribute(
     "title",
     "已加载 1/5 个文件；已加载变更块 0/2 已审查；4 个文件未加载",
@@ -56,6 +60,7 @@ test("reviewing one of five files keeps the remaining coverage unknown and Next 
     .getByRole("button", { name: "确认已审查全部内容", exact: true })
     .click();
   await expect(confirmation).toBeHidden();
+  await expect(coverage).toHaveText("文件审查 1/5");
   await expect(coverage).toHaveAttribute(
     "title",
     "已加载 1/5 个文件；已加载变更块 2/2 已审查；4 个文件未加载",
@@ -84,7 +89,7 @@ test("reviewing one of five files keeps the remaining coverage unknown and Next 
   ).toHaveText(/Commit\s*1/);
   await expect(diff.locator(".comparison")).toHaveText(/Index\s*→\s*Worktree/);
   await expect(
-    diff.getByRole("button", { name: "Stage 文件", exact: true }),
+    diff.getByRole("button", { name: "暂存文件", exact: true }),
   ).toBeDisabled();
 });
 
@@ -101,7 +106,7 @@ test("Commit starts with staged README and candidate reading remains outside its
   await expect(diff.locator(".diff-file-header")).toContainText("README.md");
   await expect(diff.locator(".comparison")).toHaveText(/HEAD\s*→\s*Index/);
   await expect(
-    commit.getByRole("button", { name: "Staged", exact: true }),
+    commit.getByRole("button", { name: "已暂存", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
   await assertCommitGeometry(page);
   await waitForVisibleCode(page);
@@ -109,7 +114,7 @@ test("Commit starts with staged README and candidate reading remains outside its
     path: ".artifacts/ui-compact-fix/commit-mixed-1440-zh-CN.png",
   });
 
-  await commit.getByRole("button", { name: "Unstaged", exact: true }).click();
+  await commit.getByRole("button", { name: "未暂存", exact: true }).click();
   await commit
     .getByRole("button", { name: "requests.ts M", exact: true })
     .click();
@@ -123,12 +128,12 @@ test("Commit starts with staged README and candidate reading remains outside its
     exact: true,
   });
   await search.fill("requests");
-  await commit.getByRole("button", { name: "Staged", exact: true }).click();
+  await commit.getByRole("button", { name: "已暂存", exact: true }).click();
   await expect(search).toHaveValue("");
   await expect(diff.locator(".diff-file-header")).toContainText("README.md");
   await expect(diff.locator(".comparison")).toHaveText(/HEAD\s*→\s*Index/);
   await expect(
-    commit.getByRole("button", { name: "Staged", exact: true }),
+    commit.getByRole("button", { name: "已暂存", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
   await expect(
     commit.getByRole("button", { name: "README.md M", exact: true }),
@@ -199,7 +204,10 @@ for (const width of [1440, 1024]) {
       await containedInViewport(submit);
       await assertCommitGeometry(page);
       await commit
-        .getByRole("button", { name: "Unstaged", exact: true })
+        .getByRole("button", {
+          name: language === "en" ? "Unstaged" : "未暂存",
+          exact: true,
+        })
         .click();
       await commit
         .getByRole("button", { name: "requests.ts M", exact: true })

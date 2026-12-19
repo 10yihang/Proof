@@ -13,9 +13,11 @@ import {
   CaretDown,
   CaretRight,
   Check,
+  CheckCircle,
   Folder,
   FolderOpen,
   MagnifyingGlass,
+  FunnelSimple,
   TreeStructure,
   List,
   Plus,
@@ -44,6 +46,7 @@ export function FileTree({
   onStage,
   searchId = "file-search",
   readOnly = false,
+  commit = false,
   onDiscard,
   onRecovery,
   workspacePath,
@@ -64,6 +67,7 @@ export function FileTree({
   onStage: (files: ChangedFile[], side: Side) => void;
   searchId?: string;
   readOnly?: boolean;
+  commit?: boolean;
   onDiscard?: (files: ChangedFile[]) => void;
   onRecovery?: () => void;
   workspacePath?: string;
@@ -77,11 +81,12 @@ export function FileTree({
   const [mode, setMode] = useState<"tree" | "list">(() => {
     try {
       const saved = clientStorage.readFileView();
-      return saved === "tree" || (!saved && readOnly) ? "tree" : "list";
+      return saved === "list" || (!saved && commit) ? "list" : "tree";
     } catch {
       return "tree";
     }
   });
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(new Set<string>());
   const [checked, setChecked] = useState(new Set<string>());
   const selectionAnchor = useRef<string | null>(null);
@@ -105,11 +110,17 @@ export function FileTree({
       treeRows(files, readOnly ? "unstaged" : scope, search, mode, collapsed),
     [files, scope, search, mode, collapsed, readOnly],
   );
+  const scopeLabels = {
+    all: t("All"),
+    unstaged: t("未暂存"),
+    staged: t("已暂存"),
+  };
   const detailed = mode === "list" && !readOnly;
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => parent.current,
-    estimateSize: (i) => (rows[i].kind === "group" ? 40 : detailed ? 56 : 32),
+    estimateSize: (i) =>
+      rows[i].kind === "group" ? 40 : detailed ? 56 : readOnly ? 32 : 38,
     getItemKey: useCallback((index: number) => rows[index].key, [rows]),
     overscan: 14,
   });
@@ -220,6 +231,18 @@ export function FileTree({
           {!readOnly && <kbd>{t("⌘ P")}</kbd>}
         </div>
 
+        {!readOnly && !commit && (
+          <Button
+            className="icon-button"
+            aria-label={t("文件范围")}
+            title={`${t("文件范围")} · ${scopeLabels[scope]}`}
+            aria-expanded={filtersOpen}
+            data-filtered={scope !== "all" || undefined}
+            onClick={() => setFiltersOpen(!filtersOpen)}
+          >
+            <FunnelSimple size={16} />
+          </Button>
+        )}
         <Button
           className="icon-button"
           aria-label={t("文件树视图")}
@@ -239,21 +262,15 @@ export function FileTree({
           <List size={16} />
         </Button>
       </div>
-      {!readOnly && (
+      {!readOnly && (commit || filtersOpen) && (
         <div className="file-filters" role="group" aria-label={t("比较范围")}>
-          {(
-            [
-              ["all", t("All")],
-              ["unstaged", "Unstaged"],
-              ["staged", "Staged"],
-            ] as const
-          ).map(([value, label]) => (
+          {(["all", "unstaged", "staged"] as const).map((value) => (
             <Button
               key={value}
               aria-pressed={scope === value}
               onClick={() => onScope(value)}
             >
-              {label}
+              {scopeLabels[value]}
             </Button>
           ))}
         </div>
@@ -329,6 +346,14 @@ export function FileTree({
             const findings = file
               ? findingCounts?.get(fileKey(file))
               : undefined;
+            const label =
+              row.kind === "file"
+                ? ""
+                : row.kind === "folder"
+                  ? row.label
+                  : readOnly
+                    ? t("Files")
+                    : scopeLabels[row.side];
             return (
               <div
                 key={row.key}
@@ -455,10 +480,7 @@ export function FileTree({
                       }
                       tabIndex={-1}
                       aria-label={t("{v0} 文件夹", {
-                        v0:
-                          readOnly && row.kind === "group"
-                            ? t("Files")
-                            : row.label,
+                        v0: label,
                       })}
                       onClick={() => toggle(row.key)}
                     >
@@ -473,11 +495,7 @@ export function FileTree({
                         ) : (
                           <Folder size={17} weight="duotone" />
                         ))}
-                      <span>
-                        {readOnly && row.kind === "group"
-                          ? t("Files")
-                          : row.label}
-                      </span>
+                      <span>{label}</span>
                       <small>{row.files.length}</small>
                     </Button>
                     {!readOnly && (
@@ -495,14 +513,17 @@ export function FileTree({
                           <Minus size={14} />
                         ) : (
                           <Plus size={14} />
-                        )}{" "}
-                        {row.kind === "group" &&
-                          (row.side === "staged" ? "Unstage" : t("Stage all"))}
+                        )}
+                        {commit &&
+                          row.kind === "group" &&
+                          (row.side === "staged"
+                            ? t("取消暂存")
+                            : t("Stage all"))}
                       </Button>
                     )}
                     <FileActionsButton
                       files={row.files}
-                      label={t("{v0} 的目录操作", { v0: row.label })}
+                      label={t("{v0} 的目录操作", { v0: label })}
                       {...operations}
                     />
                   </>
@@ -521,7 +542,7 @@ export function FileTree({
           </p>
         )}
       </div>
-      {!readOnly && (
+      {!readOnly && (!commit || selectedFiles.length > 0) && (
         <div className="file-selection-actions">
           <span
             title={
@@ -543,6 +564,14 @@ export function FileTree({
               <>
                 {selectedFiles.length} {t(" selected")}
               </>
+            ) : reviewProgress ? (
+              <span className="file-review-count">
+                <CheckCircle size={16} aria-hidden="true" />
+                {t("文件审查 {done}/{total}", {
+                  done: reviewProgress.reviewedFiles,
+                  total: reviewProgress.totalFiles,
+                })}
+              </span>
             ) : (
               <>
                 {files.length} {t(" files")}

@@ -54,7 +54,12 @@ export function CommitWorkspace({
         }
       >
         <section className="commit-stage-files" aria-label={t("选择提交文件")}>
+          <header className="pane-heading">
+            <strong>{t("选择提交文件")}</strong>
+            <span>{changes.files.length}</span>
+          </header>
           <FileTree
+            commit
             files={changes.files}
             selected={selected}
             onSelect={onSelect}

@@ -308,6 +308,11 @@ test("code font size has a stable accessible name and keyboard adjustment", asyn
     String(before + 1),
   );
   await expect(slider).toHaveAccessibleName("代码字号");
+  await expect(dialog.locator(".font-preview")).toHaveCSS(
+    "font-size",
+    `${before + 1}px`,
+  );
+  await expect(dialog.locator(".theme-sample")).toHaveCount(3);
 });
 
 test("reduced motion preserves pointer opacity feedback and immediate keyboard dialogs", async ({

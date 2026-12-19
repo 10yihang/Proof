@@ -299,6 +299,7 @@ export function useHistoryActions(
           className="button compact"
           disabled={disabled || !!changes.operation || !changes.head}
           aria-label={t("创建 Branch…")}
+          title={t("创建 Branch…")}
           onClick={() => open("createBranch")}
         >
           <GitBranch size={15} />

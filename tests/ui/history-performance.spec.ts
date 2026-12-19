@@ -15,7 +15,7 @@ async function open(page: Page, failGraphInitially = false, many = false) {
       location.search === "?many"
         ? Array.from({ length: 1600 }, (_, i) => ({
             name: `origin/ref-${String(i).padStart(4, "0")}`,
-            oid: `remote-${i}`,
+            oid: i < 3 ? commits[0].oid : `remote-${i}`,
             remote: true,
             current: false,
           }))
@@ -150,7 +150,7 @@ const graphOffsets = (page: Page) =>
   );
 
 async function loadAndSelectSecondPage(page: Page) {
-  await page.locator(".graph-table-footer button").click();
+  await page.getByRole("button", { name: "Load 100 older Commits" }).click();
   await expect.poll(() => graphOffsets(page)).toEqual([0, 100]);
   const list = page.locator(".graph-scroll");
   await list.focus();
@@ -286,6 +286,21 @@ test("returning to a previous scope while a new scope is pending reloads its cle
   ).toContainText("All Branches");
 });
 
+async function expectMovedFeature(page: Page) {
+  // 虚拟列表只渲染可视范围及邻近行，先滚到目标提交再检查引用。
+  const list = page.locator(".graph-scroll");
+  await expect(page.locator(".graph-row").first()).toHaveCSS("height", "40px");
+  await list.evaluate(
+    (el) =>
+      (el.scrollTop =
+        30 * el.querySelector<HTMLElement>(".graph-row")!.offsetHeight),
+  );
+  await expect(
+    page.locator(".graph-row").filter({ hasText: "Commit 30" }),
+  ).toContainText("feature");
+  await list.evaluate((el) => (el.scrollTop = 0));
+}
+
 test("external branch and tag moves invalidate history even when HEAD and automatic Fetch are unchanged", async ({
   page,
 }) => {
@@ -299,9 +314,7 @@ test("external branch and tag moves invalidate history even when HEAD and automa
   });
   await page.getByRole("button", { name: "History", exact: true }).click();
   await expect.poll(() => graphOffsets(page)).toEqual([0, 0]);
-  await expect(
-    page.locator(".graph-row").filter({ hasText: "Commit 30" }),
-  ).toContainText("feature");
+  await expectMovedFeature(page);
   await expect(page.locator(".graph-head-location")).toContainText("0000000");
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect
@@ -342,9 +355,7 @@ test("a failed initial snapshot cannot establish a stale graph baseline", async 
     window.dispatchEvent(new Event("focus"));
   });
   await expect.poll(() => graphOffsets(page)).toEqual([0, 0]);
-  await expect(
-    page.locator(".graph-row").filter({ hasText: "Commit 30" }),
-  ).toContainText("feature");
+  await expectMovedFeature(page);
   await expect(
     page.locator(".graph-row").filter({ hasText: "Commit 10" }),
   ).toContainText("tag: v-test");
@@ -398,7 +409,7 @@ test("quiet version checks cannot append a page from the superseded snapshot", a
     "aria-busy",
     "false",
   );
-  await page.locator(".graph-table-footer button").click();
+  await page.getByRole("button", { name: "Load 100 older Commits" }).click();
   expect(await graphOffsets(page)).toEqual([0]);
   await page.evaluate(() =>
     (window as any).historyPerformance.releaseVersion(),
@@ -407,7 +418,7 @@ test("quiet version checks cannot append a page from the superseded snapshot", a
   await expect(
     page.locator(".graph-row").filter({ hasText: "Commit 10" }),
   ).toContainText("tag: v-test");
-  await page.locator(".graph-table-footer button").click();
+  await page.getByRole("button", { name: "Load 100 older Commits" }).click();
   await expect.poll(() => graphOffsets(page)).toEqual([0, 0, 100]);
   await page.locator(".graph-scroll").focus();
   await page.locator(".graph-scroll").press("End");
@@ -418,6 +429,12 @@ test("quiet version checks cannot append a page from the superseded snapshot", a
 
 test("大量远程分支仅挂载可见行，滚动后仍能选择末尾分支", async ({ page }) => {
   await open(page, false, true);
+  const head = page.locator(".graph-row").first();
+  await expect(head.locator(".graph-ref.is-current")).toHaveText("main");
+  await head.getByRole("button", { name: "3 more branches" }).click();
+  await page.getByRole("menuitem", { name: "origin/ref-0001" }).click();
+  await expect(page.getByRole("menu", { name: "Git actions" })).toBeVisible();
+  await page.keyboard.press("Escape");
   const sidebar = page.locator(".repository-refs");
   await expect(sidebar.getByText("ref-0000", { exact: true })).toBeVisible();
   expect(await sidebar.locator(".repo-ref-wrap").count()).toBeLessThan(80);

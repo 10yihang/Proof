@@ -404,18 +404,26 @@ test("Workspace density: selecting files keeps the tree anchored", async ({
   }
 });
 
-test("仓库工具和顶部导航各占一行，窄窗口仍可切换视图", async ({ page }) => {
+test("单仓库导航与工具同排，窄窗口独立一行且可切换视图", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const f = await fixture(page);
   try {
     await f.invoke("set_ui_language", { language: "en" });
     await f.open(false);
-    const header = (await page.locator(".app-header").boundingBox())!;
-    const tabs = (await page.locator(".workspace-tabs").boundingBox())!;
-    expect(tabs.y).toBeGreaterThanOrEqual(header.y + header.height);
-    expect(tabs.height).toBe(42);
-    for (const width of [1024, 760]) {
+    for (const width of [1440, 1024, 760]) {
       await page.setViewportSize({ width, height: 820 });
+      const header = (await page.locator(".app-header").boundingBox())!;
+      const tabs = (await page.locator(".workspace-tabs").boundingBox())!;
+      if (width >= 1000) {
+        expect(tabs.y).toBeGreaterThanOrEqual(header.y);
+        expect(tabs.y + tabs.height).toBeLessThanOrEqual(
+          header.y + header.height,
+        );
+        expect(tabs.x + tabs.width).toBeLessThanOrEqual(header.x);
+      } else {
+        expect(tabs.y).toBeGreaterThanOrEqual(header.y + header.height);
+        expect(tabs.height).toBe(42);
+      }
       for (const name of [/Local changes/, /^Commit/, /^History$/, /^Files$/])
         await expect(page.getByRole("tab", { name })).toBeInViewport();
       expect(

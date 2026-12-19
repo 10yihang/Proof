@@ -81,11 +81,24 @@ export function CommitComposer({
     <section className="commit-composer" aria-label={t("Commit")}>
       <div className="composer-heading">
         <GitCommit size={16} />
-        <strong>{amend ? t("Amend last commit") : "Commit"}</strong>
+        <strong>{amend ? t("Amend last commit") : t("提交说明")}</strong>
         <span title={branch ?? "Detached HEAD"}>
           {branch ?? "Detached HEAD"}
         </span>
       </div>
+      <Textarea
+        id="quick-commit-message"
+        aria-label={t("Commit message")}
+        rows={3}
+        value={message}
+        onChange={(event) => onMessage(event.target.value)}
+        disabled={busy}
+        placeholder={
+          amend
+            ? t("Update commit message…")
+            : t("Summary (required)\n\nDescription…")
+        }
+      />
       <div className="composer-ai-toolbar">
         <Button
           className="button"
@@ -131,19 +144,6 @@ export function CommitComposer({
           <GearSix size={16} />
         </Button>
       </div>
-      <Textarea
-        id="quick-commit-message"
-        aria-label={t("Commit message")}
-        rows={3}
-        value={message}
-        onChange={(event) => onMessage(event.target.value)}
-        disabled={busy}
-        placeholder={
-          amend
-            ? t("Update commit message…")
-            : t("Summary (required)\n\nDescription…")
-        }
-      />
       <AiTaskProgress ai={commitAi} />
       <AiSessionLink session={commitAi.session} />
       {commitAi.error && (
@@ -261,7 +261,7 @@ export function CommitComposer({
           ? t("Demo · 在桌面应用中执行 Git 操作")
           : amend && !staged
             ? t("仅更新上一条 Commit 的说明")
-            : `${staged} staged · ${unstaged} unstaged`}
+            : t("已暂存 {staged} · 未暂存 {unstaged}", { staged, unstaged })}
       </p>
     </section>
   );

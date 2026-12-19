@@ -83,6 +83,7 @@ export default function WorkspaceOverview({
   const now = new Date(today);
   const dayStarts = useMemo(() => overviewDayStarts(new Date(today)), [today]);
   const [range, setRange] = useState<OverviewRange>(30);
+  const [insightsOpen, setInsightsOpen] = useState(false);
   const [revision, setRevision] = useState(0);
   type Snapshot = {
     key: string;
@@ -127,19 +128,34 @@ export default function WorkspaceOverview({
       void request(workspace.id, dayStarts, (part) => {
         if (matches(part)) publish({ ...job.snapshot.value, ...part }, false);
       })
-        .then((value) => publish(matches(value) ? value : null, true))
+        .then((value) => {
+          if (!matches(value)) return publish(null, true);
+          // 最终响应重新反序列化，日期和计数一致时复用已绘制的热力图。
+          const activity = job.snapshot.value?.activity;
+          if (
+            activity?.length === value.activity.length &&
+            activity.every(
+              (day, i) =>
+                day.timestamp === value.activity[i].timestamp &&
+                day.count === value.activity[i].count,
+            )
+          )
+            return publish({ ...value, activity }, true);
+          publish(value, true);
+        })
         .catch(() => publish(null, true));
     }
     // 隐藏时只保留最新快照，返回后恢复进度，不重复启动 Git。
     const job = read.current;
     job.notify = setResult;
-    setResult(job.snapshot);
+    if (job.snapshot.done || job.snapshot.value?.head !== undefined)
+      setResult(job.snapshot);
     return () => {
       job.notify = undefined;
     };
   }, [active, branch, dayStarts, demo, head, key, request, workspace.id]);
 
-  // 等统计请求发出再刷新工作区，避免首次加载模块时被 Git 状态查询抢先。
+  // 等统计请求发出再刷新工作区，避免 Git 状态查询抢先。
   useEffect(() => {
     if (!active || demo) return;
     let cancelled = false;
@@ -303,51 +319,16 @@ export default function WorkspaceOverview({
             </Button>
           </div>
         )}
-        <Card name="ov-contributors" icon={Users} title={t("贡献者")}>
-          {activity && data?.contributors ? (
-            <Contributors
-              data={{ activity, contributors: data.contributors }}
-              now={now}
-              range={range}
-            />
-          ) : (
-            unavailable(t("这段时间没有提交"))
-          )}
-        </Card>
         <Card
-          name="ov-languages"
-          icon={Code}
-          title={t("语言分布")}
-          aside={
-            branch
-              ? `${t("当前分支")} · ${t("按已提交文件")}`
-              : t("按已提交文件")
-          }
+          name="ov-recent"
+          icon={GitCommit}
+          title={t("最近提交")}
+          action={<Jump onClick={onOpenHistory}>{t("查看历史")}</Jump>}
         >
-          {data?.extensions ? (
-            <Languages extensions={data.extensions} />
+          {data?.recent ? (
+            <Recent commits={data.recent} onOpenDiff={onOpenDiff} />
           ) : (
-            unavailable(t("暂无已提交文件"))
-          )}
-        </Card>
-        <Card
-          name="ov-heatmap"
-          icon={CalendarDots}
-          title={t("提交热力图")}
-          aside={t("最近一年")}
-        >
-          {heatmap ?? unavailable(t("暂无提交活动"))}
-        </Card>
-        <Card
-          name="ov-branches"
-          icon={GitBranch}
-          title={t("分支与协作")}
-          action={<Jump onClick={onOpenHistory}>{t("查看分支")}</Jump>}
-        >
-          {data?.branches ? (
-            <Branches value={data.branches} />
-          ) : (
-            unavailable(t("暂无分支信息"))
+            unavailable(t("仓库还没有提交"))
           )}
         </Card>
         <Card
@@ -357,6 +338,17 @@ export default function WorkspaceOverview({
           action={<Jump onClick={onOpenChanges}>{t("查看变更")}</Jump>}
         >
           <Worktree files={files} total={changeCount} />
+        </Card>
+        <Card name="ov-contributors" icon={Users} title={t("提交活动")}>
+          {activity && data?.contributors ? (
+            <Contributors
+              data={{ activity, contributors: data.contributors }}
+              now={now}
+              range={range}
+            />
+          ) : (
+            unavailable(t("这段时间没有提交"))
+          )}
         </Card>
         <Card
           name="ov-churn"
@@ -370,18 +362,57 @@ export default function WorkspaceOverview({
             unavailable(t("暂无代码增删"))
           )}
         </Card>
-        <Card
-          name="ov-recent"
-          icon={GitCommit}
-          title={t("最近提交")}
-          action={<Jump onClick={onOpenHistory}>{t("查看历史")}</Jump>}
+        <Button
+          className="ov-insights"
+          aria-expanded={insightsOpen}
+          onClick={() => setInsightsOpen(!insightsOpen)}
         >
-          {data?.recent ? (
-            <Recent commits={data.recent} onOpenDiff={onOpenDiff} />
-          ) : (
-            unavailable(t("仓库还没有提交"))
-          )}
-        </Card>
+          <CaretRight size={16} aria-hidden="true" />
+          {t("仓库洞察")}
+          <small>
+            {[t("分支与协作"), t("语言分布"), t("提交热力图")].join(" · ")}
+          </small>
+        </Button>
+        {insightsOpen && (
+          <>
+            <Card
+              name="ov-branches"
+              icon={GitBranch}
+              title={t("分支与协作")}
+              action={<Jump onClick={onOpenHistory}>{t("查看分支")}</Jump>}
+            >
+              {data?.branches ? (
+                <Branches value={data.branches} />
+              ) : (
+                unavailable(t("暂无分支信息"))
+              )}
+            </Card>
+            <Card
+              name="ov-languages"
+              icon={Code}
+              title={t("语言分布")}
+              aside={
+                branch
+                  ? `${t("当前分支")} · ${t("按已提交文件")}`
+                  : t("按已提交文件")
+              }
+            >
+              {data?.extensions ? (
+                <Languages extensions={data.extensions} />
+              ) : (
+                unavailable(t("暂无已提交文件"))
+              )}
+            </Card>
+            <Card
+              name="ov-heatmap"
+              icon={CalendarDots}
+              title={t("提交热力图")}
+              aside={t("最近一年")}
+            >
+              {heatmap ?? unavailable(t("暂无提交活动"))}
+            </Card>
+          </>
+        )}
       </div>
     </div>
   );

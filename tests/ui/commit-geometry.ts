@@ -21,6 +21,13 @@ export async function assertCommitGeometry(page: Page) {
   const commit = page.locator(".commit-workspace");
   const center = page.locator(".commit-page:not([hidden]) .center-panel");
   const diff = center.locator(".diff-panel");
+  // 弹性入场会暂时改变屏幕坐标，布局断言应测量回弹后的边界。
+  await center.evaluate(async (node) => {
+    const panel = node.closest(".commit-page")!;
+    await Promise.allSettled(
+      panel.getAnimations().map((animation) => animation.finished),
+    );
+  });
   const files = commit.locator(".commit-stage-files");
   const details = commit.locator(".commit-details");
   await expect(

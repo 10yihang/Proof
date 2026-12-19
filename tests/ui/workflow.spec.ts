@@ -1306,14 +1306,14 @@ test("large Changes waits for explicit loading and keeps Stage independent of Re
     page.getByRole("region", { name: "代码差异", exact: true }),
   ).toHaveCount(0);
   await expect(
-    summary.getByRole("button", { name: "Stage 文件", exact: true }),
+    summary.getByRole("button", { name: "暂存文件", exact: true }),
   ).toBeEnabled();
   await summary.getByRole("button", { name: "加载 Diff", exact: true }).click();
   await expect(
     page.getByRole("region", { name: "代码差异", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "标记已 Review：第 1 行", exact: true }),
+    page.getByRole("button", { name: "标记已审查：第 1 行", exact: true }),
   ).toHaveAttribute("aria-pressed", "false");
   const actions = await page.evaluate(() => (window as any).fixture.actions);
   expect(
@@ -1694,7 +1694,7 @@ test("a Diff from a newer Branch waits for matching repository state before revi
   ).toHaveCount(0);
   await expect(
     page.getByRole("button", {
-      name: "Stage 文件",
+      name: "暂存文件",
       exact: true,
       disabled: false,
     }),
@@ -1710,7 +1710,7 @@ test("a Diff from a newer Branch waits for matching repository state before revi
     page.getByRole("region", { name: "代码差异", exact: true }),
   ).toContainText("response.ts");
   await expect(
-    page.getByRole("button", { name: "Stage 文件", exact: true }),
+    page.getByRole("button", { name: "暂存文件", exact: true }),
   ).toBeEnabled();
   expect(
     await page.evaluate(() => (window as any).branchReadingRace.reads),
@@ -2920,10 +2920,13 @@ for (const width of [1440, 1024]) {
         /Index\s*→\s*Worktree/,
       );
       await expect(
-        commit.getByRole("button", { name: "Unstaged", exact: true }),
+        commit.getByRole("button", {
+          name: language === "en" ? "Unstaged" : "未暂存",
+          exact: true,
+        }),
       ).toHaveAttribute("aria-pressed", "true");
       await expect(commit.locator(".composer-hint")).toHaveText(
-        "0 staged · 4 unstaged",
+        language === "en" ? "0 staged · 4 unstaged" : "已暂存 0 · 未暂存 4",
       );
       const message = commit.getByRole("textbox", {
         name: "Commit message",
@@ -2935,7 +2938,7 @@ for (const width of [1440, 1024]) {
         "Keep unstaged request work visible\nOnly an explicit commit click may stage these files.",
       );
       await expect(submit).toHaveText(
-        /^(Stage 全部并 Commit|Stage all & Commit)\s*4$/,
+        /^(全部暂存并提交|Stage all & Commit)\s*4$/,
       );
       await expect(submit).toBeEnabled();
       await assertCommitGeometry(page);
@@ -3074,7 +3077,7 @@ test("Changes focuses on Diff while Commit keeps staging and the draft in its ow
   });
   await page
     .locator(".commit-workspace")
-    .getByRole("button", { name: "Unstaged", exact: true })
+    .getByRole("button", { name: "未暂存", exact: true })
     .click();
   const file = page
     .locator(".commit-workspace .tree-file")
@@ -3175,7 +3178,7 @@ test("a late Review reply preserves a newer file version on the same Branch", as
     };
   });
   await page
-    .getByRole("button", { name: /^标记已 Review：第/ })
+    .getByRole("button", { name: /^标记已审查：第/ })
     .first()
     .click();
   await expect
@@ -3214,7 +3217,7 @@ test("a late Review reply preserves a newer file version on the same Branch", as
     "changed while Review was pending",
   );
   await expect(
-    page.getByRole("button", { name: /^标记已 Review：第/ }).first(),
+    page.getByRole("button", { name: /^标记已审查：第/ }).first(),
   ).toHaveAttribute("aria-pressed", "false");
 });
 
@@ -3268,7 +3271,7 @@ test("tree selection stages only selected files and Commit bypasses Review", asy
     .getByRole("button", { name: "Stage 所选文件", exact: true })
     .click();
   await openCommit(page);
-  await expect(page.locator(".composer-hint")).toContainText("2 staged");
+  await expect(page.locator(".composer-hint")).toContainText("已暂存 2");
   const action = await page.evaluate(() =>
     (window as any).fixture.actions.find(
       (action: any) => action.command === "stage_files",
@@ -3277,7 +3280,7 @@ test("tree selection stages only selected files and Commit bypasses Review", asy
   expect(action.args.paths).toEqual(["src/api/response.ts"]);
   await page.getByLabel("Commit message").fill("Selected files");
   await page.locator(".composer-submit > button").first().click();
-  await expect(page.locator(".composer-hint")).toContainText("0 staged");
+  await expect(page.locator(".composer-hint")).toContainText("已暂存 0");
   await expect(page.getByLabel("Commit message")).toHaveValue("");
   expect(
     await page.evaluate(() =>
@@ -3348,14 +3351,14 @@ test("expired native snapshots reload once and allow a new explicit action", asy
     (window as any).fixture.expireStage = true;
   });
   await page
-    .getByRole("button", { name: "Stage Hunk", exact: true })
+    .getByRole("button", { name: "暂存块", exact: true })
     .first()
     .click();
   await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toContainText(
     "Diff 已更新",
   );
   await expect(
-    page.getByRole("button", { name: "Stage Hunk", exact: true }).first(),
+    page.getByRole("button", { name: "暂存块", exact: true }).first(),
   ).toBeEnabled();
   const calls = await page.evaluate(() =>
     (window as any).fixture.actions.filter(
@@ -3364,7 +3367,7 @@ test("expired native snapshots reload once and allow a new explicit action", asy
   );
   expect(calls).toHaveLength(2);
   await page
-    .getByRole("button", { name: "Stage Hunk", exact: true })
+    .getByRole("button", { name: "暂存块", exact: true })
     .first()
     .click();
   const stages = await page.evaluate(() =>
@@ -4681,7 +4684,7 @@ test("History opens selected Commit diffs in closable tabs and preserves graph s
     "1",
   );
   await page
-    .getByRole("button", { name: "在新 tab 中查看 Diff", exact: true })
+    .getByRole("button", { name: "在新标签页查看 Diff", exact: true })
     .click();
   await expect(
     page.locator(".workspace-sidebar:visible .diff-tab-item"),
@@ -5100,6 +5103,8 @@ test("Overview loads repository statistics on demand and opens the intended Diff
   await expect(panel.getByText("所有分支", { exact: true })).toBeVisible();
   await expect(panel.locator(".ov-commit")).toHaveCount(4);
   await expect(panel.locator(".ov-churn .ov-skeleton")).toBeVisible();
+  await expect(panel.locator(".ov-heatmap")).toHaveCount(0);
+  await panel.locator(".ov-insights").click();
   await expect(panel.locator(".ov-heatmap .ov-skeleton")).toBeVisible();
   const recentTop = () =>
     panel.locator(".ov-recent").evaluate((el) => el.offsetTop);
@@ -5166,12 +5171,14 @@ test("Desktop chrome reserves native controls and supports document tab shortcut
   const projectTabsBox = (await page
     .locator(".project-tabs-row:visible")
     .boundingBox())!;
-  expect(projectHeaderBox.height).toBe(48);
+  expect(projectHeaderBox.height).toBe(60);
   expect(projectTabsBox.height).toBe(32);
-  expect(projectTabsBox.y).toBe(projectHeaderBox.y + 8);
-  expect(tabsBox.y).toBeGreaterThanOrEqual(
+  expect(projectTabsBox.y).toBe(projectHeaderBox.y + 14);
+  expect(tabsBox.y).toBeGreaterThanOrEqual(projectHeaderBox.y);
+  expect(tabsBox.y + tabsBox.height).toBeLessThanOrEqual(
     projectHeaderBox.y + projectHeaderBox.height,
   );
+  expect(tabsBox.x + tabsBox.width).toBeLessThanOrEqual(toolbarBox.x);
   expect(toolbarBox.y).toBeGreaterThanOrEqual(projectHeaderBox.y);
   expect(toolbarBox.y + toolbarBox.height).toBeLessThanOrEqual(
     projectHeaderBox.y + projectHeaderBox.height,
@@ -5370,7 +5377,10 @@ test("titlebar exposes a central native drag region with one, two and many proje
       expect(rowBox.height).toBe(32);
       const branchBox = (await header.locator(".branch-picker").boundingBox())!;
       expect(rowBox.x + rowBox.width).toBeLessThanOrEqual(branchBox.x);
-      expect(rowBox.y).toBe((await header.boundingBox())!.y + 8);
+      const headerBox = (await header.boundingBox())!;
+      expect(rowBox.y).toBe(
+        headerBox.y + (headerBox.height - rowBox.height) / 2,
+      );
       await expect(
         page.locator(
           ".project-header:visible button[data-tauri-drag-region], .project-tabs-row:visible button[data-tauri-drag-region]",
@@ -7250,8 +7260,11 @@ test("OCR reviews the displayed side when a file has both local versions", async
     .getByRole("button", { name: "刷新 Worktree", exact: true })
     .click();
   await page
+    .locator("#files-panel .file-heading button[aria-expanded]")
+    .click();
+  await page
     .locator(".file-filters")
-    .getByRole("button", { name: "Staged", exact: true })
+    .getByRole("button", { name: "已暂存", exact: true })
     .click();
   await page.getByRole("button", { name: /^requests\.ts M/ }).click();
   await expect(page.locator(".diff-file-header")).toContainText("requests.ts");
@@ -8806,15 +8819,14 @@ test("Review decisions reconcile peer updates arriving during a save", async ({
   await page
     .getByRole("button", { name: "Missing boundary validation", exact: true })
     .click();
+  await expect(page.locator(".finding-location-pane")).toContainText("第 5–6 行");
+  await checkFindingAndReturn(page);
   await expect(
-    page.locator('.proof-code-editor[data-code-side="old"] .is-finding-target'),
-  ).toHaveCount(2);
+    page.locator('.proof-code-editor[data-code-side="old"] .ai-inline-review'),
+  ).toContainText("修改前 5–6");
   await expect(
-    page.locator('.proof-code-editor[data-code-side="new"] .is-finding-target'),
+    page.locator('.proof-code-editor[data-code-side="new"] .ai-inline-review'),
   ).toHaveCount(0);
-  await expect(
-    page.locator(".proof-code-editor[data-code-side='old'] .ai-inline-review"),
-  ).toBeVisible();
 });
 
 test("i18n switches immediately, retains drafts and persists after reopening", async ({
@@ -9026,6 +9038,9 @@ test("migrated panels save user resizing, cancel Escape and keep narrow fitting 
       .getByRole("tabpanel", { name: /^本地变更/ })
       .locator(".files-panel"),
     handle = page.getByRole("separator", { name: "变化文件", exact: true });
+  await page.locator(".changes-page:visible").evaluate(async (panel) => {
+    await Promise.allSettled(panel.getAnimations().map((a) => a.finished));
+  });
   const start = (await files.boundingBox())!.width;
   const drag = async (dx: number, cancel = false) => {
     await handle.focus();
@@ -9458,7 +9473,7 @@ test("Diff toolbar stages and discards the whole file; file pane shows Review pr
   await openFixture(page);
   const toolbar = page.locator(".diff-toolbar");
   const stage = toolbar.getByRole("button", {
-    name: "Stage 文件",
+    name: "暂存文件",
     exact: true,
   });
   const discard = toolbar.getByRole("button", {
@@ -9527,12 +9542,15 @@ test("Diff toolbar stages and discards the whole file; file pane shows Review pr
 
   // Staged 侧：按钮变 Unstage，丢弃按钮不出现。
   await page
+    .locator("#files-panel .file-heading button[aria-expanded]")
+    .click();
+  await page
     .locator(".file-filters")
-    .getByRole("button", { name: "Staged", exact: true })
+    .getByRole("button", { name: "已暂存", exact: true })
     .click();
   await page.getByRole("button", { name: "README.md M", exact: true }).click();
   const unstage = toolbar.getByRole("button", {
-    name: "Unstage 文件",
+    name: "取消暂存文件",
     exact: true,
   });
   await expect(unstage).toBeEnabled();

@@ -447,10 +447,28 @@ for (const language of ["zh-CN", "en"] as const) {
       .getByRole("button", { name: expandName, exact: true })
       .click();
     await expect(reloaded).toHaveAttribute("data-sidebar-state", "expanded");
-    expect((await reloaded.boundingBox())!.width).toBe(1024);
+    const checkTitlebar = async () => {
+      const nav = (await reloaded.boundingBox())!;
+      const branch = (await page
+        .locator(".project-header:visible .branch-picker")
+        .boundingBox())!;
+      const tools = (await page
+        .locator(".project-tools:visible")
+        .boundingBox())!;
+      expect(nav.x).toBeGreaterThanOrEqual(branch.x + branch.width);
+      expect(nav.x + nav.width).toBeLessThanOrEqual(tools.x);
+      expect(nav.y + nav.height).toBeLessThanOrEqual(tools.y + tools.height);
+      await expect(reloaded.locator(".view-tab")).toHaveCount(5);
+      expect(
+        await reloaded
+          .locator(".workspace-tab-list")
+          .evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBeLessThanOrEqual(1);
+    };
+    await checkTitlebar();
     await page.reload();
     await expect(reloaded).toHaveAttribute("data-sidebar-state", "expanded");
-    expect((await reloaded.boundingBox())!.width).toBe(1024);
+    await checkTitlebar();
     await expect(
       reloaded.getByRole("button", { name: collapseName, exact: true }),
     ).toHaveAttribute("aria-pressed", "false");

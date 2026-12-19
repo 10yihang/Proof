@@ -8,6 +8,7 @@ import {
 
 export interface ReviewCoverage {
   loadedFiles: number;
+  reviewedFiles: number;
   totalFiles: number;
   unreadFiles: number;
   reviewed: number;
@@ -33,7 +34,8 @@ export function reviewCoverage(
   changes: Changes,
   loaded: Record<string, FileDiff>,
 ): ReviewCoverage {
-  let loadedFiles = 0,
+  let reviewedFiles = 0,
+    loadedFiles = 0,
     reviewed = 0,
     total = 0;
   for (const file of changes.files) {
@@ -41,12 +43,16 @@ export function reviewCoverage(
     if (!diff) continue;
     loadedFiles++;
     total += diff.hunks.length;
-    reviewed += diff.hunks.filter(
-      (hunk) => hunk.reviewState === "reviewed",
-    ).length;
+    let completed = 0;
+    for (const hunk of diff.hunks) {
+      if (hunk.reviewState === "reviewed") completed++;
+    }
+    reviewed += completed;
+    if (completed > 0 && completed === diff.hunks.length) reviewedFiles++;
   }
   return {
     loadedFiles,
+    reviewedFiles,
     totalFiles: changes.files.length,
     unreadFiles: changes.files.length - loadedFiles,
     reviewed,

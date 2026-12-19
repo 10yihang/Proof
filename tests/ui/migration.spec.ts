@@ -83,7 +83,7 @@ test("Monaco stays read only, copies code without patch metadata and uses keyboa
   await page.keyboard.press("Shift+F10");
   await page.getByRole("menuitem",{name:"复制选中代码",exact:true}).click();
   const copied=await page.evaluate(()=>navigator.clipboard.readText());
-  expect(copied).toContain("validateRequest");expect(copied).not.toContain("@@");expect(copied).not.toContain("Stage Hunk");
+  expect(copied).toContain("validateRequest");expect(copied).not.toContain("@@");expect(copied).not.toContain("暂存块");
   await editor.locator("textarea").focus();await page.keyboard.press("Meta+f");
   await expect(page.getByRole("textbox",{name:"搜索当前 Diff",exact:true})).toBeFocused();
   await page.getByRole("textbox",{name:"搜索当前 Diff",exact:true}).fill("ValidationError");

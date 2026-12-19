@@ -61,25 +61,102 @@
   cursor: default;
 }
 
-.app .commit-page :is(.commit-stage-files, .commit-details),
-.app .commit-page .proof-center-slot > .center-panel {
+.commit-page .commit-workspace,
+.app .commit-page :is(.commit-stage-files, .commit-details, .commit-composer) {
+  background: var(--chrome);
+}
+.app .commit-page :is(.commit-stage-files, .commit-details) {
   min-width: 0;
   min-height: 0;
   max-height: none;
   flex: 1;
   border: 0;
-  border-radius: 0;
+}
+.commit-stage-files {
+  container: local-files / inline-size;
+}
+.commit-page .file-heading {
+  margin-block: 6px;
+}
+.commit-page .file-selection-actions {
+  min-height: 34px;
+}
+.commit-page .commit-details {
+  container: composer / inline-size;
+}
+.commit-page .commit-composer {
+  padding: 6px 14px 10px;
+}
+.commit-page .composer-heading {
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+.commit-page .composer-heading > span {
+  font-size: 12px;
+}
+.commit-page .commit-composer textarea {
+  border-radius: 10px 10px 0 0;
+  min-height: 86px;
+  padding: 9px 12px;
+  font-size: 14px;
   background: var(--bg);
+}
+.commit-page .composer-ai-toolbar {
+  border: 1px solid var(--border);
+  border-top: 0;
+  border-radius: 0 0 10px 10px;
+  margin: 0;
+  padding: 4px 6px;
+  background: var(--bg);
+}
+.commit-page .composer-ai-toolbar .button {
+  padding: 4px 6px;
+  color: var(--accent);
+}
+.commit-page .composer-ai-toolbar :is(.button, [role="combobox"]) {
+  background: transparent;
   box-shadow: none;
+  border-color: transparent;
 }
-.app .commit-page .commit-stage-files,
-.app .commit-page .proof-center-slot > .center-panel {
-  overflow: hidden;
+.commit-page .composer-ai-toolbar :is(.button, [role="combobox"]):hover {
+  background: var(--hover);
 }
-.app .commit-page .commit-details {
-  overflow: auto;
+.commit-page .composer-options {
+  margin: 0;
+  padding: 8px 1px;
+  font-size: 12px;
+  flex-wrap: wrap;
 }
-.app .commit-page .commit-composer,
-.app .commit-page .diff-topbar {
-  background: var(--bg);
+.commit-page .composer-submit > .button {
+  min-height: 34px;
+  font-size: 13px;
+}
+.commit-page .composer-submit > .button:first-child {
+  border-radius: 9px 0 0 9px;
+}
+.commit-page .composer-submit > .composer-menu-trigger {
+  flex-basis: 34px;
+  border-radius: 0 9px 9px 0;
+}
+.commit-page .composer-hint {
+  font-size: 11px;
+  margin: 6px 0 0;
+}
+.commit-page .composer-menu {
+  min-width: min(210px, 100%);
+  max-width: 100%;
+}
+@container composer (max-width:260px) {
+  .commit-page .commit-composer {
+    padding-inline: 8px;
+  }
+  .commit-page .composer-ai-toolbar {
+    flex-wrap: wrap;
+  }
+  .commit-page .composer-ai-toolbar > [role="combobox"] {
+    flex-basis: 80px;
+  }
+  .commit-page .composer-submit > .button:first-child {
+    white-space: normal;
+  }
 }

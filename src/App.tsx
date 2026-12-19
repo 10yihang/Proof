@@ -97,6 +97,7 @@ import { CommitComposer } from "./components/CommitComposer";
 import { CommitWorkspace } from "./components/CommitWorkspace";
 import { shouldDismissDrawer } from "./components/panel-focus";
 import { isMacDesktop, useWindowMenu } from "./use-window-menu";
+import WorkspaceOverview from "./components/WorkspaceOverview";
 import { WorkspacePage } from "./components/WorkspacePage";
 import { WorkspaceTabs, type WorkspaceView } from "./components/WorkspaceTabs";
 import { nextReviewFile, reviewCoverage } from "./review-coverage";
@@ -133,10 +134,6 @@ function loadPage<P extends object>(
     return View ? <View {...props} /> : <WorkspacePending label={label()} />;
   };
 }
-const WorkspaceOverview = loadPage(
-  () => import("./components/WorkspaceOverview").then((m) => m.default),
-  () => t("正在载入总览…"),
-);
 const HistoryDiff = loadPage(
   () => import("./components/HistoryDiff").then((m) => m.HistoryDiff),
   () => t("正在载入比较视图…"),
@@ -337,6 +334,7 @@ export default function App({
         key: selectedRef.current,
       };
     if (!next.startsWith("diff:")) lastWorkspacePage.current = next;
+    if (next === "overview") setOverviewVisited(true);
     setTabState(next);
     if (!repository || (next !== "changes" && next !== "commit")) return;
     const remembered = localSelections.current[next];
@@ -452,9 +450,6 @@ export default function App({
   const [commitVisited, setCommitVisited] = useState(false);
   const [filesVisited, setFilesVisited] = useState(false);
   const [overviewVisited, setOverviewVisited] = useState(false);
-  useEffect(() => {
-    if (tab === "overview") setOverviewVisited(true);
-  }, [tab]);
   const [settingsSection, setSettingsSection] = useState<
     | "appearance"
     | "review"
@@ -2184,35 +2179,37 @@ export default function App({
       {!diffWindow && (
         <>
           <header className="project-header" data-tauri-drag-region>
-            <div className="project-leading" data-tauri-drag-region>
-              <Button
-                className="brand"
-                aria-label={t("Proof 首页")}
-                onClick={() => {
-                  if (changes) selectWorkspaceView("changes");
-                }}
-              >
-                <ProofMark />
-                <span>Proof</span>
-              </Button>
-              <div className="project-tabs-row" data-tauri-drag-region>
-                {projectTabs}
+            <div className="project-origin" data-tauri-drag-region>
+              <div className="project-leading" data-tauri-drag-region>
+                <Button
+                  className="brand"
+                  aria-label={t("Proof 首页")}
+                  onClick={() => {
+                    if (changes) selectWorkspaceView("changes");
+                  }}
+                >
+                  <ProofMark />
+                  <span>Proof</span>
+                </Button>
+                <div className="project-tabs-row" data-tauri-drag-region>
+                  {projectTabs}
+                </div>
+                <div className="project-drag-space" data-tauri-drag-region />
               </div>
-              <div className="project-drag-space" data-tauri-drag-region />
+              {changes && (
+                <div className="project-identity">
+                  <BranchPicker
+                    key={changes.workspace.id}
+                    changes={changes}
+                    demo={demo}
+                    busy={busy}
+                    onSwitch={switchBranch}
+                    actions={gitActions}
+                    active={active}
+                  />
+                </div>
+              )}
             </div>
-            {changes && (
-              <div className="project-identity">
-                <BranchPicker
-                  key={changes.workspace.id}
-                  changes={changes}
-                  demo={demo}
-                  busy={busy}
-                  onSwitch={switchBranch}
-                  actions={gitActions}
-                  active={active}
-                />
-              </div>
-            )}
             <div className="project-trailing" data-tauri-drag-region>
               <div className="project-drag-space" data-tauri-drag-region />
               {workspaceToolbar}
@@ -2510,6 +2507,7 @@ export default function App({
                     key={changes.workspace.id}
                     workspaceId={changes.workspace.id}
                     fontSize={preferences.fontSize}
+                    wrapLines={preferences.wrapLines}
                     trusted={changes.workspace.trusted}
                     active={active && tab === "files"}
                     onDirtyChange={setEditorDirty}
@@ -2523,7 +2521,7 @@ export default function App({
                 keepMounted
                 hidden={tab !== "changes" && tab !== "commit"}
                 value={tab === "commit" ? "commit" : "changes"}
-                className={`workspace-page ${tab === "commit" ? "commit-page" : "changes-page"}`}
+                className={`workspace-page reading-page ${tab === "commit" ? "commit-page" : "changes-page"}`}
               >
                 <ResizableWorkbench
                   layout={repositoryLayout.value}

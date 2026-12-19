@@ -51,6 +51,7 @@ function badgeOf(status: string | undefined): string | null {
 export function EditorView({
   workspaceId,
   fontSize,
+  wrapLines,
   trusted,
   active,
   changedFiles,
@@ -60,6 +61,7 @@ export function EditorView({
 }: {
   workspaceId: string;
   fontSize: number;
+  wrapLines: boolean;
   trusted: boolean;
   /** 仅在本页可见时响应快捷键和刷新外部变更。 */
   active: boolean;
@@ -121,6 +123,7 @@ export function EditorView({
   const generation = useRef(0);
   const loadSeq = useRef(0);
   const surface = useRef<TextSurfaceHandle | null>(null);
+  const filter = useRef<HTMLInputElement>(null);
   const listParent = useRef<HTMLDivElement>(null);
   // 供异步回调读取最新文档/状态，避免闭包陈旧。
   const live = useRef({
@@ -148,7 +151,7 @@ export function EditorView({
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => listParent.current,
-    estimateSize: () => 26,
+    estimateSize: () => 36,
     getItemKey: useCallback((index: number) => rows[index].key, [rows]),
     overscan: 16,
   });
@@ -614,10 +617,15 @@ export function EditorView({
         label={t("Files")}
         panel={
           <aside className="editor-sidebar">
+            <header className="pane-heading">
+              <strong>{t("Files")}</strong>
+              {files && <span>{files.length}</span>}
+            </header>
             <div className="sidebar-heading editor-file-heading">
               <div className="file-search editor-file-search">
                 <MagnifyingGlass size={15} />
                 <Input
+                  ref={filter}
                   aria-label={t("Filter files…")}
                   placeholder={t("Filter files…")}
                   value={search}
@@ -679,6 +687,7 @@ export function EditorView({
                         key={row.key}
                         className={`editor-tree-row ${row.kind}`}
                         style={{
+                          height: item.size,
                           transform: `translateY(${item.start}px)`,
                           paddingLeft: row.depth * 14 + 8,
                         }}
@@ -707,6 +716,7 @@ export function EditorView({
                           />
                         ) : (
                           <button
+                            title={row.path}
                             className={`editor-tree-item ${row.kind === "file" && row.path === selected ? "selected" : ""}`}
                             onClick={() =>
                               row.kind === "folder"
@@ -903,7 +913,7 @@ export function EditorView({
                 )}
                 {editable && (
                   <Button
-                    className="button compact"
+                    className={`button compact ${dirty ? "primary" : ""}`}
                     disabled={!dirty || saving}
                     title={t("保存文件")}
                     onClick={() => void save()}
@@ -955,9 +965,13 @@ export function EditorView({
                   <p className="editor-placeholder-title">
                     {t("选择要查看或编辑的文件")}
                   </p>
-                  <p className="editor-placeholder-hint">
+                  <Button
+                    className="button editor-placeholder-hint"
+                    onClick={() => filter.current?.focus()}
+                  >
+                    <MagnifyingGlass size={15} />
                     {t("⌘P 快速筛选文件")}
-                  </p>
+                  </Button>
                 </div>
               )}
               {selected && loadingFile && !doc && (
@@ -985,6 +999,7 @@ export function EditorView({
                   initialContent={doc.content}
                   readOnly={!editable}
                   fontSize={fontSize}
+                  wrapLines={wrapLines}
                   handleRef={surface}
                   onDirtyChange={handleDirtyChange}
                   onCursorChange={setCursor}

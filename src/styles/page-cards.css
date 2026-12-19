@@ -21,18 +21,90 @@
   overflow: hidden;
 }
 
-/* The graph toolbar and table share one card; selection details live below it. */
+/* 分支与工作区共用背景，提交图和详情共享一个阅读区域。 */
+.workspace-content.has-repository:has(
+    > :is(.history-page, .files-page):not([hidden])
+  ) {
+  background: var(--chrome);
+  margin: 0 10px 10px 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.app .history-page .repository-content.is-history,
+.app .files-page .editor-main {
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: var(--bg);
+  overflow: hidden;
+}
+.app .history-page .repository-content.is-history {
+  container: history-panel / inline-size;
+}
+:is(.history-page, .files-page)
+  .card-split[data-orientation="horizontal"]
+  > .card-split-separator:not(:hover, :focus-visible, :active)::after {
+  background: transparent;
+}
+.app .history-page .repo-ref {
+  height: 35px;
+  font-size: 13px;
+  border-radius: 8px;
+}
+.app .history-page .refs-heading {
+  padding: 18px 10px 8px;
+  font-size: 12px;
+}
+.app .history-page .graph-columns {
+  height: 34px;
+  font-size: 12px;
+  background: var(--surface);
+  border: 0;
+}
+.app .history-page .graph-row {
+  font-size: 14px;
+}
+.history-page .graph-author,
+.history-page .graph-row > time,
+.history-page .graph-row > code {
+  font-size: 12px;
+}
+.history-page .graph-subject {
+  gap: 7px;
+  padding-right: 14px;
+}
+.history-page .graph-subject .graph-ref {
+  max-width: min(32%, 160px);
+  border-radius: 6px;
+}
+.history-page .graph-ref > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.history-page .graph-table-footer .history-details-toggle {
+  border-radius: 6px;
+  padding: 5px 8px;
+  font-size: 12px;
+  color: var(--text);
+}
+.history-page .history-details-toggle:hover {
+  background: var(--hover);
+}
 .app .history-page .repository-nav {
   width: 100%;
   flex: 1;
-  padding: 0 8px;
-  background: var(--bg);
+  padding: 0 4px 0 12px;
+  background: var(--chrome);
 }
-.app .files-page .editor-sidebar {
-  background: var(--bg);
-}
+
 .app .history-page .repository-nav .sidebar-heading {
-  padding-inline: 8px;
+  padding-inline: 10px;
+  min-height: 56px;
+}
+.app .history-page .repository-nav .sidebar-heading strong {
+  font-size: 15px;
+  color: var(--text);
 }
 .app .history-page .repository-refs {
   flex: 1;
@@ -44,7 +116,6 @@
   padding: 10px 8px;
   border-top: 1px solid var(--border);
 }
-.app .history-page .repository-content.is-history,
 .app .history-page .commit-history {
   overflow: visible;
   background: transparent;
@@ -60,7 +131,8 @@
 }
 .app .history-page .graph-toolbar {
   gap: 8px;
-  padding: 10px 12px;
+  padding: 12px 16px;
+  flex-wrap: wrap;
   border: 0;
   border-radius: 0;
   background: var(--bg);
@@ -85,7 +157,8 @@
 .app .history-page .graph-table-footer {
   flex-wrap: wrap;
   gap: 6px 12px;
-  padding: 7px 12px;
+  padding: 6px 14px;
+  font-size: 12px;
   background: var(--bg);
 }
 .app .history-page .history-inspector {
@@ -96,40 +169,123 @@
   overflow: auto;
 }
 .app .history-page .history-selection-header {
-  padding: 12px 16px;
+  padding: 16px 20px;
   background: transparent;
 }
 .app .history-page .history-selection-header strong {
-  font-size: 13px;
+  font-size: 15px;
 }
 .app .history-page .history-selection-header small {
-  font-size: 11px;
+  font-size: 12px;
   overflow-wrap: anywhere;
 }
 
-/* Search, file navigation, and the code surface keep their own scroll areas. */
-.app .files-page .editor-sidebar {
-  width: 100%;
-  flex: 1;
+.history-selection-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin: auto 18px 4px 46px;
 }
+.history-selection-actions code {
+  flex: 1;
+  font-size: 12px;
+  user-select: text;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.history-selection-actions .history-open-diff {
+  margin: 0;
+  align-self: center;
+}
+.app .history-page .history-selection-header strong {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.history-page .graph-search input {
+  min-width: 0;
+}
+@container history-panel (max-width: 950px) {
+  .history-page .graph-search-hint,
+  .history-page .graph-head-location code {
+    display: none;
+  }
+  .app .history-page .graph-search {
+    flex-basis: 170px;
+    min-width: 160px;
+  }
+  .app .history-page .history-git-toolbar .button {
+    padding-inline: 5px;
+  }
+  .app .history-page .history-git-toolbar {
+    gap: 2px;
+  }
+}
+@container history-panel (max-width: 820px) {
+  .history-page .git-action-label {
+    display: none;
+  }
+  .app .history-page .history-git-toolbar .button {
+    padding-inline: 7px;
+  }
+  .history-page .graph-head-location {
+    max-width: 110px;
+  }
+}
+@container history-panel (max-width: 540px) {
+  .history-selection-actions {
+    margin-inline: 12px;
+  }
+  .history-selection-header {
+    flex-wrap: wrap;
+  }
+  .history-selection-header > div {
+    flex-basis: 70%;
+  }
+}
+/* Search, file navigation, and the code surface keep their own scroll areas. */
+.pane-heading {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  padding: 0 16px;
+  min-height: 40px;
+  font-size: 15px;
+}
+.pane-heading span {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.app .files-page .editor-sidebar,
 .app .files-page .editor-history {
+  background: var(--chrome);
   width: 100%;
   flex: 1;
 }
 .app .files-page .editor-file-heading,
 .app .files-page .editor-titlebar,
 .app .files-page .editor-history-head {
-  min-height: var(--panel-header-height, 44px);
-  padding: 8px 12px;
-  background: var(--bg);
+  min-height: 56px;
+  padding: 8px 16px;
+  background: transparent;
 }
 .app .files-page .editor-sidebar .editor-file-heading .file-search {
-  min-height: 28px;
-  border-radius: 6px;
-  background: var(--surface);
+  min-height: 32px;
+  border-radius: 8px;
+  background: var(--bg);
+}
+.app .files-page .editor-file-heading input {
+  min-width: 0;
+  font-size: 13px;
 }
 .app .files-page .editor-file-heading {
-  gap: 8px;
+  gap: 6px;
+  min-height: 44px;
+  border: 0;
+  padding: 6px 10px 6px 14px;
 }
 .app .files-page .editor-main {
   flex: 1;
@@ -149,12 +305,14 @@
   overflow: hidden;
 }
 .app .files-page .editor-statusbar {
-  min-height: 28px;
+  min-height: 36px;
   overflow-x: auto;
-  background: var(--surface);
+  background: var(--bg);
+  font-size: 12px;
 }
 .app .files-page .editor-history-head {
-  font-size: 12px;
+  font-size: 14px;
+  color: var(--text);
 }
 
 @media (max-width: 1180px) {
